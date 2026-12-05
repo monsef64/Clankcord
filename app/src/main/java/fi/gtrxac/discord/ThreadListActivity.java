@@ -123,7 +123,7 @@ public class ThreadListActivity extends Activity {
                     // Active threads are fetched from the guild; filter them
                     // down to this channel's threads
                     Vector<Channel> active = account.getActiveThreads(guildId);
-                    Vector<Channel> activeInChannel = new Vector<Channel>();
+                    final Vector<Channel> activeInChannel = new Vector<Channel>();
 
                     for (int i = 0; i < active.size(); i++) {
                         Channel thread = active.elementAt(i);
@@ -133,7 +133,7 @@ public class ThreadListActivity extends Activity {
                     }
 
                     // Archived threads come in pages
-                    Account.ArchivedThreadList archived =
+                    final Account.ArchivedThreadList archived =
                         account.getArchivedThreads(channelId, null);
 
                     runOnUiThread(new Runnable() {
