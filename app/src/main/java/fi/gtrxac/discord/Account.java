@@ -851,8 +851,12 @@ public class Account {
      * Fetch a guild's members, newest members first (they are sorted by name
      * in the member list view). Requests pages of up to 1000 members until
      * either all members have been fetched or the given maximum is reached.
+     *
+     * @param guildRoles the guild's roles, used for resolving member name
+     *        colors; may be null to parse roles as IDs only
      */
-    public Vector getGuildMembers(long guildId, int maxCount) throws DiscordException {
+    public Vector getGuildMembers(long guildId, int maxCount, Vector guildRoles)
+        throws DiscordException {
         Vector members = new Vector();
         long after = 0;
 
@@ -864,7 +868,7 @@ public class Account {
 
             for (int i = 0; i < page.size(); i++) {
                 try {
-                    members.addElement(new GuildMember(page.getObject(i), null));
+                    members.addElement(new GuildMember(page.getObject(i), guildRoles));
                 }
                 catch (Exception e) {
                     Log.w(TAG, "Failed to parse guild member", e);
@@ -878,6 +882,10 @@ public class Account {
 
         Log.d(TAG, "Loaded " + members.size() + " members for guild " + guildId);
         return members;
+    }
+
+    public Vector getGuildMembers(long guildId, int maxCount) throws DiscordException {
+        return getGuildMembers(guildId, maxCount, null);
     }
 
     /**

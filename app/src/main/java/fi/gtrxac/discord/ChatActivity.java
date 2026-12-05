@@ -1449,6 +1449,10 @@ public class ChatActivity extends Activity implements GatewayListener {
     public boolean onCreateOptionsMenu(Menu menu) {
         MenuInflater inflater = getMenuInflater();
         inflater.inflate(R.menu.chat, menu);
+
+        // Guild channel members are shown from the channel list instead
+        menu.findItem(R.id.chatMembers).setVisible(guildId == 0);
+
         return true;
     }
 
@@ -1457,9 +1461,77 @@ public class ChatActivity extends Activity implements GatewayListener {
             case R.id.chatPinned:
                 showPinnedMessages();
                 return true;
+            case R.id.chatMembers:
+                showChannelMembers();
+                return true;
             default:
                 return super.onOptionsItemSelected(item);
         }
+    }
+
+    /**
+     * Show the members of a DM (the recipient's profile) or a group DM
+     * (a list of recipients).
+     */
+    private void showChannelMembers() {
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    final Vector users = account.getChannelRecipients(channelId);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            if (users.size() == 0) {
+                                Toast.makeText(ChatActivity.this, R.string.no_members,
+                                    Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+
+                            if (users.size() == 1) {
+                                // Regular DM: show the recipient's profile
+                                ProfileDialog.show(ChatActivity.this, account, 0, null,
+                                    (User) users.elementAt(0));
+                                return;
+                            }
+
+                            final String[] names = new String[users.size()];
+                            for (int i = 0; i < users.size(); i++) {
+                                names[i] = ((User) users.elementAt(i)).name;
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                .setTitle(R.string.members)
+                                .setItems(names, new DialogInterface.OnClickListener() {
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        ProfileDialog.show(ChatActivity.this, account, 0,
+                                            null, (User) users.elementAt(which));
+                                    }
+                                })
+                                .setNegativeButton(R.string.action_close, null)
+                                .show();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to load channel recipients for channel " + channelId, e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                "Failed to load members: " + e.message, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }.start();
     }
 
     /**

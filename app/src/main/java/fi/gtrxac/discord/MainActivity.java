@@ -631,4 +631,13 @@ public class MainActivity extends TabActivity implements GatewayListener {
             }
         });
     }
+
+    public void onReactionAdd(JSONObject data) {
+    }
+
+    public void onReactionRemove(JSONObject data) {
+    }
+
+    public void onReactionRemoveAll(JSONObject data) {
+    }
 }

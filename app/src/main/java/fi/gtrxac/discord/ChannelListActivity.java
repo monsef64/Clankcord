@@ -289,6 +289,12 @@ public class ChannelListActivity extends Activity implements GatewayListener {
             case R.id.channelRefresh:
                 loadChannels(guildId, true);
                 return true;
+            case R.id.channelMembers: {
+                Intent intent = new Intent(this, MemberListActivity.class);
+                intent.putExtra("guildId", guildId);
+                startActivity(intent);
+                return true;
+            }
             default:
                 return super.onOptionsItemSelected(item);
         }
@@ -321,6 +327,15 @@ public class ChannelListActivity extends Activity implements GatewayListener {
     }
 
     public void onMessageDelete(JSONObject message) {
+    }
+
+    public void onReactionAdd(JSONObject data) {
+    }
+
+    public void onReactionRemove(JSONObject data) {
+    }
+
+    public void onReactionRemoveAll(JSONObject data) {
     }
 
     public void onMessageAck(JSONObject message) {
