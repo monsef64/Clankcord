@@ -23,27 +23,40 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      # Gradle 4.9 and the Android Gradle Plugin 3.0.1 require Java 8;
-      # newer JDKs will fail.
-      - name: Set up JDK 8
+      # ubuntu-latest ships with an Android SDK preinstalled (ANDROID_HOME
+      # is set, sdkmanager on PATH), so no separate SDK setup action is
+      # needed. sdkmanager itself requires JDK 17+, while Gradle below
+      # requires JDK 8 - so the JDK is switched between the two steps.
+      - name: Set up JDK 17 (for SDK tools)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '8'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          java-version: '17'
 
       # Exact versions that the project's build files expect.
       # extras;android;m2repository provides the old support-v4 19.1.0
       # library, which is not published on any online Maven repository.
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-26" \
+          SDKMANAGER="$(command -v sdkmanager ||
+            echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          echo "Using sdkmanager: $SDKMANAGER"
+
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-26" \
             "build-tools;26.0.2" "extras;android;m2repository"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          # 32-bit compat libraries for old SDK tools, best effort
+
+          # 32-bit compat libraries needed by the old aapt tool
           sudo apt-get install -y lib32stdc++6 lib32z1 || true
+
+      # Gradle 4.9 and the Android Gradle Plugin 3.0.1 require Java 8;
+      # newer JDKs will fail.
+      - name: Set up JDK 8 (for Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
 
       - name: Cache Gradle files
         uses: actions/cache@v4
