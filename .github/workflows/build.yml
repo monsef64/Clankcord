@@ -108,10 +108,39 @@ jobs:
           } > keystore.properties
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee debug-build.log
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee release-build.log
+
+      # The Gradle error summary is surfaced as check-run annotations, so it
+      # is visible from the API and the Actions UI without downloading logs.
+      - name: Report build errors
+        if: failure()
+        run: |
+          for f in debug-build.log release-build.log; do
+            if [ -f "$f" ]; then
+              grep -nE "FAILURE: |What went wrong|Caused by: |error: |Error:|Could not (GET|HEAD|POST|resolve|find)|Unsupported class|license agreement|Execution failed for task" "$f" \
+                | head -40 \
+                | while IFS= read -r line; do
+                    echo "::error::${f}: ${line:0:500}"
+                  done
+            fi
+          done
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            debug-build.log
+            release-build.log
+          if-no-files-found: ignore
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
