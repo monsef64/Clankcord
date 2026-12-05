@@ -166,10 +166,16 @@ public class MessageListAdapter extends BaseAdapter {
         final Message message = (Message) messages.elementAt(position);
         GuildMember author = acc.guildMemberCache.get(guildId, message.author, messages);
 
-        if (onAvatarLongClickListener != null && !message.isStatus) {
+        if (!message.isStatus) {
             holder.avatar.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View v) {
-                    onAvatarLongClickListener.onAvatarLongClick(message.author);
+                    if (onAvatarLongClickListener != null) {
+                        onAvatarLongClickListener.onAvatarLongClick(message.author);
+                    }
+                    else {
+                        // Default: open the author's profile
+                        ProfileDialog.show(context, acc, guildId, guildRoles, message.author);
+                    }
                     return true;
                 }
             });

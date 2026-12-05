@@ -594,6 +594,10 @@ public class ChatActivity extends Activity implements GatewayListener {
             case R.id.messagePin:
                 togglePin(message);
                 return true;
+            case R.id.messageProfile:
+                ProfileDialog.show(ChatActivity.this, account, guildId, guildRoles,
+                    message.author);
+                return true;
             case R.id.messageReply:
                 if (!canSend()) {
                     Toast.makeText(ChatActivity.this, R.string.no_send_permission,

@@ -133,4 +133,7 @@
     <string name="pin_failed_pin">Failed to pin message</string>
     <string name="pin_failed_unpin">Failed to unpin message</string>
     <string name="no_pin_permission">You do not have permission to pin messages here.</string>
+    <string name="action_view_profile">View profile</string>
+    <string name="profile_member_since">Member since %s</string>
+    <string name="profile_load_failed">Failed to load profile</string>
 </resources>
