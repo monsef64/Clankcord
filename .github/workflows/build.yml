@@ -17,7 +17,7 @@ jobs:
   build:
     name: Build APK
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     steps:
       - name: Check out repository
@@ -104,6 +104,18 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-4.9-${{ hashFiles('**/*.gradle', 'gradle.properties') }}
           restore-keys: gradle-${{ runner.os }}-4.9-
+
+      # The legacy aapt tool processes the ~3700 bundled Twemoji PNGs and
+      # other resources on every run, which takes most of the build time.
+      # Caching Gradle's task outputs makes Gradle skip up-to-date tasks.
+      - name: Cache build outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/build
+            build
+          key: build-outputs-${{ runner.os }}-${{ hashFiles('app/src/main/**', '**/*.gradle', 'app/proguard-rules.pro', 'app/twemoji.gradle') }}
+          restore-keys: build-outputs-${{ runner.os }}-
 
       # Sign the release APK. By default, the repository's own signing key
       # (.github/keystore.b64) is used, so every build is signed with the
