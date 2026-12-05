@@ -1,16 +1,14 @@
-# Discofi
+# Clankcord
 
-**This repo is for the Android version. For the J2ME version, [go here](https://github.com/gtrxAC/Discofi).**
-
-Discofi-Android is a new Discord client for legacy Android devices targeting versions under 5.0, currently in development. Its goal is to be an evolution of [Discord J2ME](https://github.com/gtrxAC/discord-j2me) and [Droidcord](https://github.com/leap0x7b/Droidcord) with a focus on proxyless connectivity, user-friendly UI, and maintainability.
+Clankcord is a Discord client for legacy Android devices targeting versions under 5.0, based on Discofi-Android by gtrxAC (which itself evolved from Discord J2ME and Droidcord). It focuses on proxyless connectivity, a user-friendly UI, and maintainability.
 
 > [!IMPORTANT]
 > To avoid account restrictions, **use the "Direct" connection option and login with email and password whenever possible.** If you get a CAPTCHA when logging in, you may need to enable 2FA on your account and try the login again **while connected to a Wi-Fi network that you have previously used Discord on**.
 > 
 > Do **not** follow old Discord J2ME setup guides that ask you to get your token from browser dev tools.
 
-### <div style="text-align: center;">[Download (Codeberg)](https://codeberg.org/gtrxAC/Discofi-Android/releases) - [Download (GitHub)](https://github.com/gtrxAC/Discofi-Android/releases/latest)</div>
-### <div style="text-align: center;">[Support Server](https://discord.gg/2GKuJjQagp) <small>(go to #discord-j2me-wap)</small></div>
+### <div style="text-align: center;">[Download latest release](https://github.com/monsef64/Clankcord/releases/latest)</div>
+### <div style="text-align: center;">Signed CI builds are also available as workflow artifacts on every commit.</div>
 
 ![](/img/screenshots.png)
 
