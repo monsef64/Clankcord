@@ -5,8 +5,13 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
+    tags: ['v*']
   pull_request:
     branches: [master]
+
+# Needed to publish GitHub Releases when a v* tag is pushed
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -49,12 +54,15 @@ jobs:
           key: gradle-${{ runner.os }}-4.9-${{ hashFiles('**/*.gradle', 'gradle.properties') }}
           restore-keys: gradle-${{ runner.os }}-4.9-
 
-      # Optional: sign the release APK with a keystore provided through
-      # repository secrets. Without these secrets, the release APK is
-      # built unsigned (app-release-unsigned.apk).
+      # Sign the release APK. By default, the repository's own signing key
+      # (.github/keystore.b64) is used, so every build is signed with the
+      # same key and installs as an update over previous builds.
       #
-      # Required secrets:
-      #   KEYSTORE_BASE64   - the .jks/.keystore file, base64 encoded
+      # NOTE: because this key is stored in the repository, anyone with
+      # repository access can produce builds signed with the same key. To
+      # use a private key instead, add these repository secrets, which
+      # take priority over the committed key:
+      #   KEYSTORE_BASE64   - a .jks/.keystore file, base64 encoded
       #                       (create with: base64 -w0 my.keystore)
       #   KEYSTORE_PASSWORD - keystore password
       #   KEY_ALIAS         - key alias
@@ -67,17 +75,24 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using keystore from secrets"
             echo "$KEYSTORE_BASE64" | base64 --decode > "$HOME/keystore.jks"
-            {
-              echo "store.file=$HOME/keystore.jks"
-              echo "store.password=$KEYSTORE_PASSWORD"
-              echo "key.alias=$KEY_ALIAS"
-              echo "key.password=$KEY_PASSWORD"
-            } > keystore.properties
-            echo "Release keystore configured"
           else
-            echo "No keystore secrets provided, release APK will be unsigned"
+            echo "Using the repository's committed CI signing key"
+            base64 --decode .github/keystore.b64 > "$HOME/keystore.jks"
+
+            # Fallback credentials for the committed key
+            KEYSTORE_PASSWORD="${KEYSTORE_PASSWORD:-discofi-ci}"
+            KEY_ALIAS="${KEY_ALIAS:-discofi}"
+            KEY_PASSWORD="${KEY_PASSWORD:-discofi-ci}"
           fi
+
+          {
+            echo "store.file=$HOME/keystore.jks"
+            echo "store.password=$KEYSTORE_PASSWORD"
+            echo "key.alias=$KEY_ALIAS"
+            echo "key.password=$KEY_PASSWORD"
+          } > keystore.properties
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
@@ -98,3 +113,14 @@ jobs:
           name: Discofi-release-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      # Pushing a tag like v1.2 publishes a GitHub Release that contains
+      # the debug and release APKs.
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true
