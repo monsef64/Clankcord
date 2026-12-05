@@ -7,6 +7,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.ContextMenu;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -64,6 +65,7 @@ public class ChannelListActivity extends Activity implements GatewayListener {
         rows = new Vector();
 
         channelList.setAdapter(new ChannelListAdapter(this));
+        registerForContextMenu(channelList);
         channelList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
@@ -71,6 +73,13 @@ public class ChannelListActivity extends Activity implements GatewayListener {
                 if (row.category) return;
 
                 Channel channel = row.channel;
+
+                // Forum and media channels contain posts (threads) instead of messages
+                if (channel.isForum()) {
+                    openThreadList(channel);
+                    return;
+                }
+
                 if (!channel.isMessageable()) {
                     Toast.makeText(ChannelListActivity.this,
                         "This channel type is not supported yet", Toast.LENGTH_SHORT).show();
@@ -94,6 +103,53 @@ public class ChannelListActivity extends Activity implements GatewayListener {
         });
 
         loadChannels(guildId, false);
+    }
+
+    /**
+     * Open the thread list of a channel.
+     */
+    private void openThreadList(Channel channel) {
+        Intent intent = new Intent(this, ThreadListActivity.class);
+        intent.putExtra("guildId", guildId);
+        intent.putExtra("channelId", channel.id);
+        intent.putExtra("channelName", channel.getNameForTitle());
+        intent.putExtra("channelIsForum", channel.isForum());
+        startActivity(intent);
+    }
+
+    public void onCreateContextMenu(ContextMenu menu, View v,
+        ContextMenu.ContextMenuInfo menuInfo) {
+        super.onCreateContextMenu(menu, v, menuInfo);
+
+        AdapterView.AdapterContextMenuInfo info =
+            (AdapterView.AdapterContextMenuInfo) menuInfo;
+        Row row = (Row) rows.elementAt(info.position);
+
+        if (row.category || row.channel == null) return;
+
+        Channel channel = row.channel;
+
+        MenuInflater inflater = getMenuInflater();
+        inflater.inflate(R.menu.channel, menu);
+
+        // Threads can be browsed in text, news, forum, and media channels
+        menu.findItem(R.id.channelThreads).setVisible(
+            channel.isForum() || channel.type == Channel.TYPE_GUILD_TEXT ||
+                channel.type == Channel.TYPE_GUILD_NEWS);
+    }
+
+    public boolean onContextItemSelected(MenuItem item) {
+        AdapterView.AdapterContextMenuInfo info =
+            (AdapterView.AdapterContextMenuInfo) item.getMenuInfo();
+        Row row = (Row) rows.elementAt(info.position);
+
+        switch (item.getItemId()) {
+            case R.id.channelThreads:
+                if (row.channel != null) openThreadList(row.channel);
+                return true;
+            default:
+                return super.onContextItemSelected(item);
+        }
     }
 
     private void loadChannels(final long guildId, final boolean refresh) {

@@ -65,5 +65,9 @@
             android:name="fi.gtrxac.discord.MemberListActivity"
             android:label="@string/members"></activity>
 
+        <activity
+            android:name="fi.gtrxac.discord.ThreadListActivity"
+            android:label="@string/threads"></activity>
+
     </application>
 </manifest>

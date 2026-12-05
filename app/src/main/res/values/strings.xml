@@ -151,4 +151,14 @@
     <string name="attachment_confirm">Send %1$s (%2$s)?</string>
     <string name="attachment_too_large">This file is too large to send (maximum 25 MB).</string>
     <string name="attachment_send_failed">Failed to send attachment</string>
+    <string name="threads">Threads</string>
+    <string name="action_view_threads">View threads</string>
+    <string name="action_create_thread">New thread</string>
+    <string name="action_create_post">New post</string>
+    <string name="thread_name_hint">Thread name</string>
+    <string name="thread_content_hint">Message</string>
+    <string name="thread_create_failed">Failed to create thread</string>
+    <string name="thread_message_count">%d messages</string>
+    <string name="archived">archived</string>
+    <string name="action_load_more">Load more archived threads</string>
 </resources>
