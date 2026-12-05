@@ -356,11 +356,38 @@ public class Account {
         if (responseText == null) responseText = "";
 
         if (responseCode == 400 && responseText.indexOf("captcha") != -1) {
-            throw new DiscordException("A CAPTCHA was received");
+            throw captchaException();
         }
         if (responseCode < 200 || responseCode >= 300) {
             throw new DiscordException(getApiErrorMessage(responseCode, responseText));
         }
+    }
+
+    /**
+     * Create an exception with tips for getting past Discord's CAPTCHA
+     * requirement, like in Discord J2ME. Discord requires a CAPTCHA when it
+     * cannot verify that a login attempt comes from a normal client; there
+     * is no way to solve it in this app, but these tips usually help.
+     */
+    private DiscordException captchaException() {
+        Vector tips = new Vector();
+
+        tips.addElement("enable multi-factor authentication (authenticator app) on your account and try logging in again");
+        tips.addElement("try logging in while connected to a Wi-Fi network that you have previously used Discord on");
+
+        if (useProxy) {
+            tips.addElement("try logging in with the official Discord app or website once, then log in here again");
+            tips.addElement("use a different proxy server");
+        }
+        else {
+            tips.addElement("try logging in with a proxy connection instead of a direct connection");
+        }
+
+        tips.addElement("try again with a different account");
+
+        return new DiscordException("A CAPTCHA is required",
+            "Discord is requiring a CAPTCHA verification for this login, which this app cannot show. The tips below usually resolve this.",
+            tips);
     }
 
     private AbstractJSON handleJSONResponse(int responseCode, String responseText)

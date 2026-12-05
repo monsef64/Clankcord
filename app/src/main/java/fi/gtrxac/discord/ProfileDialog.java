@@ -101,7 +101,8 @@ public class ProfileDialog {
         FlowLayout roles = (FlowLayout) view.findViewById(R.id.profileRoles);
 
         // Avatar (56 pixels is a good middle ground for a profile view)
-        String avatarUrl = profile.user.getAvatarUrl(account.getCdnUrl(), 56 * 2);
+        // 128 is the closest allowed CDN size (56*2 would not be accepted)
+        String avatarUrl = profile.user.getAvatarUrl(account.getCdnUrl(), 128);
         if (avatarUrl != null && !Settings.squareAvatars) {
             Glide.with(context)
                 .load(avatarUrl)
@@ -119,7 +120,7 @@ public class ProfileDialog {
             banner.setBackgroundColor(Theme.embedBackground);
             Glide.with(context)
                 .load(account.getCdnUrl() + "/banners/" + profile.user.id + "/" +
-                    profile.bannerHash + ".png?size=240")
+                    profile.bannerHash + ".png?size=256")
                 .into(banner);
         }
         else if (profile.accentColor != -1 && profile.accentColor != 0) {
@@ -184,7 +185,7 @@ public class ProfileDialog {
     private static View createRoleChip(Context context, Role role) {
         TextView chip = new TextView(context);
         chip.setText(role.name);
-        chip.setTextAppearance(context, android.R.style.TextAppearance_Small);
+        chip.setTextAppearance(android.R.style.TextAppearance_Small);
         chip.setTypeface(Typeface.DEFAULT_BOLD);
         chip.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
 

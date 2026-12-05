@@ -1736,7 +1736,16 @@ public class ChatActivity extends Activity implements GatewayListener {
                                 .setItems(previews, new DialogInterface.OnClickListener() {
                                     public void onClick(DialogInterface dialog, int which) {
                                         Message message = (Message) pins.elementAt(which);
-                                        jumpToMessage(message.id);
+
+                                        // Open the pinned message in its own
+                                        // chat window, centered on that message
+                                        Intent intent =
+                                            new Intent(ChatActivity.this, ChatActivity.class);
+                                        intent.putExtra("guildId", guildId);
+                                        intent.putExtra("channelId", channelId);
+                                        intent.putExtra("channelName", channelName);
+                                        intent.putExtra("messageId", message.id);
+                                        startActivity(intent);
                                     }
                                 })
                                 .setNegativeButton(R.string.action_close, null)

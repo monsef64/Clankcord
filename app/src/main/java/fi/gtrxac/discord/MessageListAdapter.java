@@ -45,7 +45,6 @@ import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.GuildMember;
 import fi.gtrxac.discord.core.model.Message;
 import fi.gtrxac.discord.core.model.Reaction;
-import fi.gtrxac.discord.core.model.User;
 
 /**
  * Renders message rows for the chat screen.
@@ -60,7 +59,6 @@ public class MessageListAdapter extends BaseAdapter {
     private final Vector guildRoles;
     private final OnReplyClickListener onReplyClickListener;
     private OnReactionClickListener onReactionClickListener;
-    private OnAvatarLongClickListener onAvatarLongClickListener;
     private final boolean enableMention;
     private final LayoutInflater inflater;
     private final int maxAttachmentHeight;
@@ -75,19 +73,8 @@ public class MessageListAdapter extends BaseAdapter {
         void onReactionLongClick(Message message, Reaction reaction);
     }
 
-    /**
-     * Called when the user long-presses a message author's avatar.
-     */
-    public interface OnAvatarLongClickListener {
-        void onAvatarLongClick(User user);
-    }
-
     public void setOnReactionClickListener(OnReactionClickListener listener) {
         onReactionClickListener = listener;
-    }
-
-    public void setOnAvatarLongClickListener(OnAvatarLongClickListener listener) {
-        onAvatarLongClickListener = listener;
     }
 
     public MessageListAdapter(Context context, Vector messages, Account acc, long guildId,
@@ -167,16 +154,12 @@ public class MessageListAdapter extends BaseAdapter {
         GuildMember author = acc.guildMemberCache.get(guildId, message.author, messages);
 
         if (!message.isStatus) {
-            holder.avatar.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View v) {
-                    if (onAvatarLongClickListener != null) {
-                        onAvatarLongClickListener.onAvatarLongClick(message.author);
-                    }
-                    else {
-                        // Default: open the author's profile
-                        ProfileDialog.show(context, acc, guildId, guildRoles, message.author);
-                    }
-                    return true;
+            // Tap on avatar opens the author's profile. No long-click listener
+            // is set here, so a long press bubbles up to the message list and
+            // opens the message's context menu.
+            holder.avatar.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    ProfileDialog.show(context, acc, guildId, guildRoles, message.author);
                 }
             });
         }
@@ -483,7 +466,7 @@ public class MessageListAdapter extends BaseAdapter {
     private TextView createReactionChip(Message message, Reaction reaction) {
         TextView chip = new TextView(context);
         chip.setTag(reaction);
-        chip.setTextAppearance(context, android.R.style.TextAppearance_Small);
+        chip.setTextAppearance(android.R.style.TextAppearance_Small);
         chip.setPadding(dp(8), dp(3), dp(8), dp(3));
         chip.setGravity(Gravity.CENTER_VERTICAL);
 
