@@ -24,10 +24,9 @@ import tech.alicesworld.ModernConnector.WebSocketClient;
  * Logs in by QR code. The user scans the code with the Discord mobile app
  * and approves the login; the token is then received over the gateway.
  *
- * This uses the same connection modes as the gateway: the QR login protocol
- * is relayed by a gateway proxy (proxy connection mode), or connected to
- * directly (direct connection mode, where the proxy URL is Discord's remote
- * auth gateway).
+ * Like in Discord J2ME, this requires a proxy connection, where the gateway
+ * proxy relays Discord's remote auth protocol (the direct connection uses an
+ * encrypted protocol that this client does not implement yet).
  */
 public class QrLoginActivity extends Activity {
     private static final String TAG = "QrLogin";
