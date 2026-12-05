@@ -4,11 +4,14 @@
 // environment variable is set. Used in CI to work around Maven Central
 // rate limiting of shared CI runner IPs (HTTP 429); local builds are
 // unaffected when the variable is not set.
-def mirrorUrl = System.getenv('GRADLE_MIRROR_URL')
+// System.getenv() is called inside the repository closures because local
+// variables from the script scope are not visible in them.
 
 buildscript {
     repositories {
-        if (mirrorUrl != null) maven { url mirrorUrl }
+        if (System.getenv('GRADLE_MIRROR_URL') != null) {
+            maven { url System.getenv('GRADLE_MIRROR_URL') }
+        }
         google()
         mavenCentral()
     }
@@ -22,7 +25,9 @@ buildscript {
 
 allprojects {
     repositories {
-        if (mirrorUrl != null) maven { url mirrorUrl }
+        if (System.getenv('GRADLE_MIRROR_URL') != null) {
+            maven { url System.getenv('GRADLE_MIRROR_URL') }
+        }
         google()
         mavenCentral()
         maven { url 'https://jitpack.io' }
