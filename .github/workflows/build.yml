@@ -65,6 +65,37 @@ jobs:
       - name: Configure dependency mirror
         run: echo "GRADLE_MIRROR_URL=https://maven.aliyun.com/repository/public/" >> "$GITHUB_ENV"
 
+      # Gradle's Jitpack SNAPSHOT resolution can stall for extremely long
+      # times when Jitpack has to build the requested commit on demand (the
+      # glide-backport author's own commit history shows this is flaky).
+      # Instead, download the artifact once and vendor it into app/libs,
+      # where Gradle picks it up directly (see app/build.gradle). The
+      # pinned SHA is the tested head of the 3.0-backport branch.
+      - name: Vendor glide-backport artifact
+        run: |
+          mkdir -p app/libs
+          BASE="https://jitpack.io/com/github/leap0x7b/glide-backport/glide"
+          SHA=b707e73a7161176a78f44cd16d434436ec016630
+          ok=""
+          for version in "3.0-backport-SNAPSHOT" "$SHA"; do
+            for ext in aar jar; do
+              echo "Trying glide $version ($ext)"
+              if curl -fsSL --retry 3 --retry-delay 20 --max-time 600 \
+                  -o "app/libs/glide-backport.$ext" \
+                  "$BASE/$version/glide-$version.$ext"; then
+                echo "Downloaded glide-backport.$ext"
+                ok="$ext"
+                break 2
+              fi
+              rm -f "app/libs/glide-backport.$ext"
+            done
+          done
+          if [ -z "$ok" ]; then
+            echo "::error::Could not download the glide-backport artifact from Jitpack"
+            exit 1
+          fi
+          ls -la app/libs/
+
       - name: Cache Gradle files
         uses: actions/cache@v4
         with:
