@@ -918,9 +918,11 @@ public class Account {
 
         JSONObject status = new JSONObject();
         status.put("text", text);
-        status.put("expires_at", null);
-        status.put("emoji_id", null);
-        status.put("emoji_name", null);
+        // Casts are needed, because otherwise the null arguments are
+        // ambiguous between the put() overloads of the JSON library
+        status.put("expires_at", (String) null);
+        status.put("emoji_id", (String) null);
+        status.put("emoji_name", (String) null);
 
         JSONObject body = new JSONObject();
         body.put("custom_status", status);

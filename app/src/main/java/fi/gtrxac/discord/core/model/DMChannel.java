@@ -1,5 +1,7 @@
 package fi.gtrxac.discord.core.model;
 
+import java.util.Vector;
+
 import cc.nnproject.json.*;
 
 /**
