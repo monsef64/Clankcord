@@ -139,4 +139,10 @@
     <string name="action_view_members">View members</string>
     <string name="members">Members</string>
     <string name="no_members">No members found.</string>
+    <string name="action_custom_status">Custom status</string>
+    <string name="custom_status_hint">What is happening?</string>
+    <string name="custom_status_set">Set status</string>
+    <string name="custom_status_clear">Clear status</string>
+    <string name="custom_status_set_ok">Custom status updated</string>
+    <string name="custom_status_set_failed">Failed to set custom status</string>
 </resources>

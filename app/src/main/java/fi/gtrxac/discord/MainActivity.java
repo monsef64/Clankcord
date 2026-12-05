@@ -1,7 +1,9 @@
 package fi.gtrxac.discord;
 
+import android.app.AlertDialog;
 import android.app.TabActivity;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
@@ -12,6 +14,7 @@ import android.view.View;
 import android.view.Window;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TabHost;
 import android.widget.TextView;
@@ -522,6 +525,9 @@ public class MainActivity extends TabActivity implements GatewayListener {
             case R.id.mainRefresh:
                 refreshCurrentTab();
                 return true;
+            case R.id.mainCustomStatus:
+                showCustomStatusDialog();
+                return true;
             case R.id.mainSettings:
                 startActivity(new Intent(this, SettingsActivity.class));
                 return true;
@@ -531,6 +537,84 @@ public class MainActivity extends TabActivity implements GatewayListener {
             default:
                 return super.onOptionsItemSelected(item);
         }
+    }
+
+    /**
+     * Show a dialog for setting the current account's custom status.
+     */
+    private void showCustomStatusDialog() {
+        final Account acc = Accounts.getActive();
+        if (acc == null) {
+            goToLoginScreen();
+            return;
+        }
+
+        final Context context = this;
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+            .setTitle(R.string.action_custom_status);
+
+        final EditText input = new EditText(this);
+        input.setHint(R.string.custom_status_hint);
+        input.setMaxLines(1);
+        builder.setView(input);
+
+        builder.setPositiveButton(R.string.custom_status_set,
+            new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    setCustomStatus(context, acc, input.getText().toString().trim());
+                }
+            });
+
+        builder.setNeutralButton(R.string.custom_status_clear,
+            new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    setCustomStatus(context, acc, null);
+                }
+            });
+
+        builder.setNegativeButton(R.string.action_close, null);
+
+        builder.show();
+    }
+
+    /**
+     * Set or clear the current account's custom status.
+     */
+    private void setCustomStatus(final Context context, final Account acc,
+        final String text) {
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    acc.setCustomStatus(text);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(context, R.string.custom_status_set_ok,
+                                Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to set custom status", e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(context,
+                                getString(R.string.custom_status_set_failed) + ": " + e.message,
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }.start();
     }
 
     private void refreshCurrentTab() {
