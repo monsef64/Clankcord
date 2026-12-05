@@ -125,4 +125,12 @@
     <string name="no_react_permission">You do not have permission to add reactions here.</string>
     <string name="title_add_reaction">Add a reaction</string>
     <string name="no_reactions">No reactions.</string>
+    <string name="action_pin">Pin</string>
+    <string name="action_unpin">Unpin</string>
+    <string name="action_view_pins">View pinned messages</string>
+    <string name="title_pinned">Pinned messages</string>
+    <string name="no_pinned">No pinned messages in this channel.</string>
+    <string name="pin_failed_pin">Failed to pin message</string>
+    <string name="pin_failed_unpin">Failed to unpin message</string>
+    <string name="no_pin_permission">You do not have permission to pin messages here.</string>
 </resources>

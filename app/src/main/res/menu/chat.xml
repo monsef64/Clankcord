@@ -3,7 +3,4 @@
     <item
         android:id="@+id/chatPinned"
         android:title="@string/action_view_pins" />
-    <item
-        android:id="@+id/chatMembers"
-        android:title="@string/action_view_members" />
 </menu>

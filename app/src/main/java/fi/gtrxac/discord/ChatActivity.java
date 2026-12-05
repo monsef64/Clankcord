@@ -555,6 +555,14 @@ public class ChatActivity extends Activity implements GatewayListener {
             menu.findItem(R.id.messageAddReaction).setVisible(
                 Permissions.has(myPermissions, Permissions.ADD_REACTIONS));
         }
+
+        MenuItem pinItem = menu.findItem(R.id.messagePin);
+        pinItem.setTitle(message.pinned ? R.string.action_unpin : R.string.action_pin);
+        if (guildId != 0 && myPermissions != -1) {
+            // In servers, only users with the manage messages permission can pin
+            pinItem.setVisible(Permissions.has(myPermissions, Permissions.MANAGE_MESSAGES));
+        }
+
         try {
             if (message.author.id != account.getUserID()) {
                 menu.findItem(R.id.messageEdit).setVisible(false);
@@ -582,6 +590,9 @@ public class ChatActivity extends Activity implements GatewayListener {
                     return true;
                 }
                 showReactionPicker(message);
+                return true;
+            case R.id.messagePin:
+                togglePin(message);
                 return true;
             case R.id.messageReply:
                 if (!canSend()) {
@@ -1387,6 +1398,132 @@ public class ChatActivity extends Activity implements GatewayListener {
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /**
+     * Pin or unpin a message, depending on whether it is already pinned.
+     */
+    private void togglePin(final Message message) {
+        final boolean pinning = !message.pinned;
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    if (pinning) {
+                        account.pinMessage(message);
+                    }
+                    else {
+                        account.unpinMessage(message);
+                    }
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            if (adapter != null) adapter.notifyDataSetChanged();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to " + (pinning ? "pin" : "unpin") +
+                        " message " + message.id, e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            Toast.makeText(ChatActivity.this,
+                                getString(pinning ? R.string.pin_failed_pin
+                                    : R.string.pin_failed_unpin) + ": " + e.message,
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }.start();
+    }
+
+    public boolean onCreateOptionsMenu(Menu menu) {
+        MenuInflater inflater = getMenuInflater();
+        inflater.inflate(R.menu.chat, menu);
+        return true;
+    }
+
+    public boolean onOptionsItemSelected(MenuItem item) {
+        switch (item.getItemId()) {
+            case R.id.chatPinned:
+                showPinnedMessages();
+                return true;
+            default:
+                return super.onOptionsItemSelected(item);
+        }
+    }
+
+    /**
+     * Show a dialog listing the channel's pinned messages. Selecting a
+     * message jumps to it in the chat.
+     */
+    private void showPinnedMessages() {
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    final Vector pins = account.getPinnedMessages(channelId);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            if (pins.size() == 0) {
+                                Toast.makeText(ChatActivity.this, R.string.no_pinned,
+                                    Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+
+                            final String[] previews = new String[pins.size()];
+                            for (int i = 0; i < pins.size(); i++) {
+                                Message message = (Message) pins.elementAt(i);
+
+                                String author = message.author.name;
+                                String content = message.content;
+                                if (content.length() == 0 &&
+                                    (message.attachments != null || message.embeds != null)) {
+                                    content = getString(R.string.no_content);
+                                }
+
+                                previews[i] = author + ": " + content;
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                .setTitle(R.string.title_pinned)
+                                .setItems(previews, new DialogInterface.OnClickListener() {
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        Message message = (Message) pins.elementAt(which);
+                                        jumpToMessage(message.id);
+                                    }
+                                })
+                                .setNegativeButton(R.string.action_close, null)
+                                .show();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to load pinned messages for channel " + channelId, e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                "Failed to load pinned messages: " + e.message,
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }.start();
     }
 
     private void showProgress(final boolean show) {
