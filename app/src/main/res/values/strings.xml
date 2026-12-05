@@ -145,4 +145,10 @@
     <string name="custom_status_clear">Clear status</string>
     <string name="custom_status_set_ok">Custom status updated</string>
     <string name="custom_status_set_failed">Failed to set custom status</string>
+    <string name="action_attach_file">Attach file</string>
+    <string name="no_attach_permission">You do not have permission to attach files here.</string>
+    <string name="title_send_attachment">Send attachment</string>
+    <string name="attachment_confirm">Send %1$s (%2$s)?</string>
+    <string name="attachment_too_large">This file is too large to send (maximum 25 MB).</string>
+    <string name="attachment_send_failed">Failed to send attachment</string>
 </resources>

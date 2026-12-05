@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.Log;
@@ -31,10 +33,15 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ToggleButton;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.util.Vector;
 
 import cc.nnproject.json.JSONArray;
 import cc.nnproject.json.JSONObject;
+import fi.gtrxac.discord.core.model.Attachment;
 import fi.gtrxac.discord.core.model.Channel;
 import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.GuildMember;
@@ -49,6 +56,11 @@ import fi.gtrxac.discord.core.model.User;
  */
 public class ChatActivity extends Activity implements GatewayListener {
     private static final String TAG = "Chat";
+
+    private static final int REQUEST_PICK_FILE = 1;
+
+    /** Discord's maximum upload size (25 MiB). */
+    private static final int MAX_UPLOAD_SIZE = 25 * 1024 * 1024;
 
     private final Vector typingUsers = new Vector();
     private final Handler typingHandler = new Handler();
@@ -161,6 +173,26 @@ public class ChatActivity extends Activity implements GatewayListener {
                 return true;
             }
         });*/
+
+        ImageButton attachButton = (ImageButton) findViewById(R.id.attachButton);
+        attachButton.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!canSend() && activeEdit == null) {
+                    Toast.makeText(ChatActivity.this, R.string.no_send_permission,
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (guildId != 0 && myPermissions != -1 &&
+                    !Permissions.has(myPermissions, Permissions.ATTACH_FILES)) {
+                    Toast.makeText(ChatActivity.this, R.string.no_attach_permission,
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                Intent intent = new Intent(ChatActivity.this, FilePickerActivity.class);
+                startActivityForResult(intent, REQUEST_PICK_FILE);
+            }
+        });
 
         cancelReply.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -967,6 +999,133 @@ public class ChatActivity extends Activity implements GatewayListener {
      */
     private boolean canSend() {
         return myPermissions == -1 || Permissions.has(myPermissions, Permissions.SEND_MESSAGES);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_PICK_FILE || resultCode != RESULT_OK || data == null) return;
+
+        Uri uri = data.getData();
+        if (uri == null || !"file".equals(uri.getScheme())) return;
+
+        final File file = new File(uri.getPath());
+        if (!file.isFile()) return;
+
+        if (file.length() > MAX_UPLOAD_SIZE) {
+            Toast.makeText(this, R.string.attachment_too_large, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.title_send_attachment)
+            .setMessage(getString(R.string.attachment_confirm,
+                file.getName(), Attachment.formatSize((int) file.length())))
+            .setPositiveButton(R.string.action_send,
+                new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        uploadAttachment(file);
+                    }
+                })
+            .setNegativeButton(R.string.action_close, null)
+            .show();
+    }
+
+    /**
+     * Send the currently typed message with the given file attached to it.
+     */
+    private void uploadAttachment(final File file) {
+        if (sending) return;
+
+        final String text = composer.getText().toString().trim();
+
+        sending = true;
+        updateComposerState();
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                InputStream in = null;
+
+                try {
+                    // Read the file into memory (its size was checked before)
+                    ByteArrayOutputStream fileData = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    in = new FileInputStream(file);
+
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        fileData.write(buffer, 0, read);
+                    }
+
+                    final Message created = account.sendAttachment(channelId, text,
+                        file.getName(), Attachment.guessContentType(file.getName()),
+                        fileData.toByteArray());
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            sending = false;
+                            updateComposerState();
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            boolean exists = false;
+                            for (int i = 0; i < messages.size(); i++) {
+                                if (((Message) messages.elementAt(i)).id == created.id) {
+                                    exists = true;
+                                    break;
+                                }
+                            }
+                            if (!exists) {
+                                messages.add(created);
+                            }
+                            cluster();
+                            adapter.notifyDataSetChanged();
+                            messageList.setSelection(messages.size() - 1);
+                            composer.setText("");
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to send attachment '" + file.getName() + "'", e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            sending = false;
+                            updateComposerState();
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                getString(R.string.attachment_send_failed) + ": " + e.message,
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+                catch (Exception e) {
+                    Log.e(TAG, "Failed to read file '" + file.getName() + "'", e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            sending = false;
+                            updateComposerState();
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                getString(R.string.attachment_send_failed),
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+                finally {
+                    if (in != null) {
+                        try {
+                            in.close();
+                        }
+                        catch (Exception ignored) {}
+                    }
+                }
+            }
+        }.start();
     }
 
     /**
