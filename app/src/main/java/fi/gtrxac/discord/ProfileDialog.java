@@ -2,8 +2,11 @@ package fi.gtrxac.discord;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -30,11 +33,15 @@ public class ProfileDialog {
      * Fetch a user's profile and show it in a dialog. Must be called on the
      * main thread; the profile is fetched on a worker thread.
      *
+     * @param context context of the screen that shows the dialog; should be
+     *        an Activity whenever one is available
      * @param guildId current guild, or 0 to not request guild-specific info
      * @param guildRoles the guild's roles, used for role names and colors
      */
-    public static void show(final Activity activity, final Account account, final long guildId,
+    public static void show(final Context context, final Account account, final long guildId,
         final Vector guildRoles, final User user) {
+
+        final Activity activity = (context instanceof Activity) ? (Activity) context : null;
 
         new Thread() {
             @Override
@@ -43,21 +50,21 @@ public class ProfileDialog {
                     final UserProfile profile = account.getUserProfile(user.id, guildId,
                         guildRoles);
 
-                    activity.runOnUiThread(new Runnable() {
+                    runOnUi(context, new Runnable() {
                         public void run() {
-                            if (activity.isFinishing()) return;
-                            showLoaded(activity, account, profile, guildRoles);
+                            if (activity != null && activity.isFinishing()) return;
+                            showLoaded(context, account, profile, guildRoles);
                         }
                     });
                 }
                 catch (final DiscordException e) {
                     Log.e(TAG, "Failed to load profile of user " + user.id, e);
 
-                    activity.runOnUiThread(new Runnable() {
+                    runOnUi(context, new Runnable() {
                         public void run() {
-                            if (activity.isFinishing()) return;
-                            Toast.makeText(activity,
-                                activity.getString(R.string.profile_load_failed) + ": " +
+                            if (activity != null && activity.isFinishing()) return;
+                            Toast.makeText(context,
+                                context.getString(R.string.profile_load_failed) + ": " +
                                     e.message,
                                 Toast.LENGTH_LONG).show();
                         }
@@ -67,9 +74,22 @@ public class ProfileDialog {
         }.start();
     }
 
-    private static void showLoaded(Activity activity, Account account, UserProfile profile,
+    /**
+     * Run a runnable on the main thread: with the Activity's runOnUiThread
+     * when available, or via a main handler otherwise.
+     */
+    private static void runOnUi(Context context, Runnable r) {
+        if (context instanceof Activity) {
+            ((Activity) context).runOnUiThread(r);
+        }
+        else {
+            new Handler(Looper.getMainLooper()).post(r);
+        }
+    }
+
+    private static void showLoaded(Context context, Account account, UserProfile profile,
         Vector guildRoles) {
-        View view = LayoutInflater.from(activity).inflate(R.layout.profile, null);
+        View view = LayoutInflater.from(context).inflate(R.layout.profile, null);
 
         ImageView avatar = (ImageView) view.findViewById(R.id.profileAvatar);
         ImageView banner = (ImageView) view.findViewById(R.id.profileBanner);
@@ -83,21 +103,21 @@ public class ProfileDialog {
         // Avatar (56 pixels is a good middle ground for a profile view)
         String avatarUrl = profile.user.getAvatarUrl(account.getCdnUrl(), 56 * 2);
         if (avatarUrl != null && !Settings.squareAvatars) {
-            Glide.with(activity)
+            Glide.with(context)
                 .load(avatarUrl)
                 .thumbnail(0.5f)
-                .transform(new CircleTransform(activity))
+                .transform(new CircleTransform(context))
                 .into(avatar);
         }
         else if (avatarUrl != null) {
-            Glide.with(activity).load(avatarUrl).thumbnail(0.5f).into(avatar);
+            Glide.with(context).load(avatarUrl).thumbnail(0.5f).into(avatar);
         }
 
         // Banner: image if the user has one, otherwise the accent color
         if (profile.bannerHash != null) {
             banner.setVisibility(View.VISIBLE);
             banner.setBackgroundColor(Theme.embedBackground);
-            Glide.with(activity)
+            Glide.with(context)
                 .load(account.getCdnUrl() + "/banners/" + profile.user.id + "/" +
                     profile.bannerHash + ".png?size=240")
                 .into(banner);
@@ -137,7 +157,7 @@ public class ProfileDialog {
         String joinedDate = profile.getJoinedDate();
         if (joinedDate != null) {
             joined.setVisibility(View.VISIBLE);
-            joined.setText(activity.getString(R.string.profile_member_since, joinedDate));
+            joined.setText(context.getString(R.string.profile_member_since, joinedDate));
         }
 
         if (profile.roles != null && profile.roles.size() > 0) {
@@ -146,11 +166,11 @@ public class ProfileDialog {
 
             for (int i = 0; i < profile.roles.size(); i++) {
                 Role role = (Role) profile.roles.elementAt(i);
-                roles.addView(createRoleChip(activity, role));
+                roles.addView(createRoleChip(context, role));
             }
         }
 
-        new AlertDialog.Builder(activity)
+        new AlertDialog.Builder(context)
             .setTitle(R.string.action_view_profile)
             .setView(view)
             .setPositiveButton(R.string.action_close, null)
@@ -161,19 +181,19 @@ public class ProfileDialog {
      * Create a chip showing a role's name, with its color used for the text
      * and the chip's border.
      */
-    private static View createRoleChip(Activity activity, Role role) {
-        TextView chip = new TextView(activity);
+    private static View createRoleChip(Context context, Role role) {
+        TextView chip = new TextView(context);
         chip.setText(role.name);
-        chip.setTextAppearance(activity, android.R.style.TextAppearance_Small);
+        chip.setTextAppearance(context, android.R.style.TextAppearance_Small);
         chip.setTypeface(Typeface.DEFAULT_BOLD);
-        chip.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4));
+        chip.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
 
         int color = (role.color != 0) ? role.color : 0xFF808080;
 
         GradientDrawable background = new GradientDrawable();
         background.setColor(Theme.reactionBackground);
-        background.setCornerRadius(dp(activity, 12));
-        background.setStroke(dp(activity, 1), color);
+        background.setCornerRadius(dp(context, 12));
+        background.setStroke(dp(context, 1), color);
         chip.setBackgroundDrawable(background);
 
         if (role.color != 0) {
@@ -183,7 +203,7 @@ public class ProfileDialog {
         return chip;
     }
 
-    private static int dp(Activity activity, int value) {
-        return (int) (value * activity.getResources().getDisplayMetrics().density + 0.5f);
+    private static int dp(Context context, int value) {
+        return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 }
