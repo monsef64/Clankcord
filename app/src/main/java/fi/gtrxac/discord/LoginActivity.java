@@ -186,6 +186,14 @@ public class LoginActivity extends Activity {
                 startActivityForResult(new Intent(c, FilePickerActivity.class), TOKEN_FILE_REQUEST);
             }
         });
+
+        Button qrLoginButton = (Button) findViewById(R.id.qrLoginButton);
+        qrLoginButton.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(c, QrLoginActivity.class));
+            }
+        });
     }
 
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {

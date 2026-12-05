@@ -161,4 +161,15 @@
     <string name="thread_message_count">%d messages</string>
     <string name="archived">archived</string>
     <string name="action_load_more">Load more archived threads</string>
+    <string name="action_qr_login">Log in with QR code</string>
+    <string name="qr_login_connecting">Connecting...</string>
+    <string name="qr_login_retrieving">Retrieving QR code...</string>
+    <string name="qr_login_scan">Scan this QR code with the Discord mobile app and approve the login.</string>
+    <string name="qr_login_success">Logged in!</string>
+    <string name="qr_login_disconnected">Disconnected before login could be completed.</string>
+    <string name="qr_login_image_failed">Failed to load QR code image.</string>
+    <string name="qr_login_failed">QR login failed</string>
+    <string name="qr_login_no_pending_account">Connection has not been set up yet.</string>
+    <string name="qr_login_direct_unsupported">QR login requires a proxy connection. Select \"Proxy\" as the connection method to use QR login.</string>
+    <string name="qr_login_no_gateway_url">QR login requires a gateway URL to be set in the proxy settings.</string>
 </resources>
