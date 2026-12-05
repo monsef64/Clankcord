@@ -36,9 +36,28 @@ android {
 
 apply from: 'twemoji.gradle'
 
+// In CI, the glide-backport artifact is vendored into libs/ (see
+// .github/workflows/build.yml) to avoid Jitpack SNAPSHOT resolution, which
+// can stall for very long times. The vendored AAR is consumed through a
+// flatDir repository; the vendored JAR is included by the fileTree above.
+// Without vendored files (normal local builds), the dependency is resolved
+// from Jitpack as before.
+repositories {
+    if (file('libs/glide-backport.aar').exists()) {
+        flatDir { dirs 'libs' }
+    }
+}
+
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
-    implementation 'com.github.leap0x7b.glide-backport:glide:3.0-backport-SNAPSHOT'
+
+    if (file('libs/glide-backport.aar').exists()) {
+        implementation(name: 'glide-backport', ext: 'aar')
+    }
+    else if (!file('libs/glide-backport.jar').exists()) {
+        implementation 'com.github.leap0x7b.glide-backport:glide:3.0-backport-SNAPSHOT'
+    }
+
     compileOnly 'com.android.support:support-v4:19.1.0'
 }
 
