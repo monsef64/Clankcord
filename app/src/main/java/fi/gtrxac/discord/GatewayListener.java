@@ -33,4 +33,10 @@ public interface GatewayListener {
     void onPassiveUpdateV1(JSONObject data);
 
     void onPassiveUpdateV2(JSONObject data);
+
+    void onReactionAdd(JSONObject data);
+
+    void onReactionRemove(JSONObject data);
+
+    void onReactionRemoveAll(JSONObject data);
 }

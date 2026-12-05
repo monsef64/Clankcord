@@ -11,6 +11,7 @@ public class DMChannel extends Channel {
     public boolean isGroup;
     public long iconID;  // for groups, group ID. for users, recipient ID (not DM channel ID)
     public String iconHash;
+    public Vector recipients;  // Vector<User>, or null if not known
 
     public DMChannel(JSONObject data) {
         super(data);
@@ -22,6 +23,8 @@ public class DMChannel extends Channel {
         else {
             populateRecipientInfo(data);
         }
+
+        parseRecipients(data);
     }
 
     public DMChannel(JSONArray saveData) {
@@ -32,6 +35,27 @@ public class DMChannel extends Channel {
         lastMessageID = saveData.getLong(4, 0);
         iconID = saveData.getLong(5, 0);
         iconHash = saveData.getString(6, null);
+    }
+
+    /**
+     * Parse the recipients of this channel from channel data, if present.
+     * Saved channels do not include recipients; they are fetched separately
+     * with Account.getChannelRecipients when needed.
+     */
+    private void parseRecipients(JSONObject data) {
+        JSONArray recipientsJson = data.getArray("recipients", null);
+        if (recipientsJson == null) return;
+
+        recipients = new Vector(recipientsJson.size());
+
+        for (int i = 0; i < recipientsJson.size(); i++) {
+            try {
+                recipients.addElement(new User(recipientsJson.getObject(i)));
+            }
+            catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
     }
 
     public boolean isMessageable() {

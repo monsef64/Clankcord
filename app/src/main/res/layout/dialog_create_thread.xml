@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingLeft="10dp"
+    android:paddingRight="10dp">
+
+    <EditText
+        android:id="@+id/threadNameInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/thread_name_hint"
+        android:inputType="textCapSentences"
+        android:maxLength="100"
+        android:maxLines="1" />
+
+    <EditText
+        android:id="@+id/threadContentInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/thread_content_hint"
+        android:inputType="textMultiLine|textCapSentences"
+        android:maxLength="2000"
+        android:maxLines="4"
+        android:visibility="gone" />
+
+</LinearLayout>

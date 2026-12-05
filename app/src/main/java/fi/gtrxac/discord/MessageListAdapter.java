@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.text.Spannable;
 import android.util.Log;
@@ -16,6 +17,7 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.QuoteSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TextAppearanceSpan;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -42,6 +44,8 @@ import fi.gtrxac.discord.core.model.Embed;
 import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.GuildMember;
 import fi.gtrxac.discord.core.model.Message;
+import fi.gtrxac.discord.core.model.Reaction;
+import fi.gtrxac.discord.core.model.User;
 
 /**
  * Renders message rows for the chat screen.
@@ -55,10 +59,36 @@ public class MessageListAdapter extends BaseAdapter {
     private final long guildId;
     private final Vector guildRoles;
     private final OnReplyClickListener onReplyClickListener;
+    private OnReactionClickListener onReactionClickListener;
+    private OnAvatarLongClickListener onAvatarLongClickListener;
     private final boolean enableMention;
     private final LayoutInflater inflater;
     private final int maxAttachmentHeight;
     private final int maxAttachmentWidth;
+
+    /**
+     * Called when the user taps or long-presses a reaction on a message.
+     */
+    public interface OnReactionClickListener {
+        void onReactionClick(Message message, Reaction reaction);
+
+        void onReactionLongClick(Message message, Reaction reaction);
+    }
+
+    /**
+     * Called when the user long-presses a message author's avatar.
+     */
+    public interface OnAvatarLongClickListener {
+        void onAvatarLongClick(User user);
+    }
+
+    public void setOnReactionClickListener(OnReactionClickListener listener) {
+        onReactionClickListener = listener;
+    }
+
+    public void setOnAvatarLongClickListener(OnAvatarLongClickListener listener) {
+        onAvatarLongClickListener = listener;
+    }
 
     public MessageListAdapter(Context context, Vector messages, Account acc, long guildId,
         Vector guildRoles) {
@@ -135,6 +165,21 @@ public class MessageListAdapter extends BaseAdapter {
 
         final Message message = (Message) messages.elementAt(position);
         GuildMember author = acc.guildMemberCache.get(guildId, message.author, messages);
+
+        if (!message.isStatus) {
+            holder.avatar.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View v) {
+                    if (onAvatarLongClickListener != null) {
+                        onAvatarLongClickListener.onAvatarLongClick(message.author);
+                    }
+                    else {
+                        // Default: open the author's profile
+                        ProfileDialog.show(context, acc, guildId, guildRoles, message.author);
+                    }
+                    return true;
+                }
+            });
+        }
 
         if (enableMention) {
             try {
@@ -378,7 +423,102 @@ public class MessageListAdapter extends BaseAdapter {
             bindAttachments(holder.attachments, message);
         }
 
+        bindReactions(holder, message);
+
         return convertView;
+    }
+
+    /**
+     * Show a message's reactions as tappable chips below the message.
+     */
+    private void bindReactions(ViewHolder holder, final Message message) {
+        holder.reactions.removeAllViews();
+
+        if (message.reactions == null) {
+            holder.reactions.setVisibility(View.GONE);
+            return;
+        }
+
+        holder.reactions.setVisibility(View.VISIBLE);
+
+        // Indent reactions to align with message content in non-compact mode
+        ViewGroup.LayoutParams lp = holder.reactions.getLayoutParams();
+        if (!Settings.compactMode) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            holder.reactions.setPadding(dp(54), 0, 0, 0);
+        }
+        else {
+            holder.reactions.setPadding(0, 0, 0, 0);
+        }
+
+        for (int i = 0; i < message.reactions.size(); i++) {
+            Reaction reaction = (Reaction) message.reactions.elementAt(i);
+            TextView chip = createReactionChip(message, reaction);
+
+            if (onReactionClickListener != null) {
+                chip.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        // The chip's tag holds the reaction it displays; the
+                        // tag is refreshed whenever reactions are re-rendered
+                        onReactionClickListener.onReactionClick(message,
+                            (Reaction) v.getTag());
+                    }
+                });
+                chip.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        onReactionClickListener.onReactionLongClick(message,
+                            (Reaction) v.getTag());
+                        return true;
+                    }
+                });
+            }
+
+            holder.reactions.addView(chip);
+        }
+    }
+
+    /**
+     * Create a chip (a rounded box) that shows a reaction's emoji and count.
+     */
+    private TextView createReactionChip(Message message, Reaction reaction) {
+        TextView chip = new TextView(context);
+        chip.setTag(reaction);
+        chip.setTextAppearance(context, android.R.style.TextAppearance_Small);
+        chip.setPadding(dp(8), dp(3), dp(8), dp(3));
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+
+        GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(12));
+        background.setColor(
+            reaction.me ? Theme.reactionBackgroundMe : Theme.reactionBackground);
+        chip.setBackgroundDrawable(background);
+
+        // Build the chip's text: emoji image followed by the count
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+
+        String emojiText;
+        Object emojiSpan;
+
+        if (reaction.isCustom()) {
+            emojiText = ":" + reaction.name + ":";
+            emojiSpan = MarkdownRenderer.createCustomEmojiSpan(context, chip, reaction.name,
+                acc.getCdnUrl(), reaction.id, reaction.animated);
+        }
+        else {
+            emojiText = reaction.name;
+            emojiSpan = MarkdownRenderer.createUnicodeEmojiSpan(context, chip, reaction.name);
+        }
+
+        sb.append(emojiText);
+        if (emojiSpan != null) {
+            sb.setSpan(emojiSpan, 0, emojiText.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+
+        sb.append("  ");
+        sb.append(String.valueOf(reaction.count));
+        chip.setText(sb);
+
+        return chip;
     }
 
     /**
@@ -894,6 +1034,8 @@ public class MessageListAdapter extends BaseAdapter {
         LinkTextView compactText;
         LinearLayout compactAttachments;
 
+        FlowLayout reactions;
+
         public ViewHolder(View view) {
             msg = view.findViewById(R.id.message);
             metadata = view.findViewById(R.id.msgMetadata);
@@ -915,6 +1057,8 @@ public class MessageListAdapter extends BaseAdapter {
             compact = view.findViewById(R.id.compact);
             compactText = (LinkTextView) view.findViewById(R.id.compactText);
             compactAttachments = (LinearLayout) view.findViewById(R.id.compactAttachments);
+
+            reactions = (FlowLayout) view.findViewById(R.id.msgReactions);
         }
     }
 

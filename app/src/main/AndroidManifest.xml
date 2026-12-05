@@ -61,5 +61,17 @@
             android:name="fi.gtrxac.discord.SettingsActivity"
             android:label="@string/settings"></activity>
 
+        <activity
+            android:name="fi.gtrxac.discord.MemberListActivity"
+            android:label="@string/members"></activity>
+
+        <activity
+            android:name="fi.gtrxac.discord.ThreadListActivity"
+            android:label="@string/threads"></activity>
+
+        <activity
+            android:name="fi.gtrxac.discord.QrLoginActivity"
+            android:label="@string/action_qr_login"></activity>
+
     </application>
 </manifest>

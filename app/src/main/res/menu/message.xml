@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/messageAddReaction"
+        android:title="@string/action_add_reaction" />
+    <item
         android:id="@+id/messageEdit"
         android:title="@string/action_edit" />
     <item
@@ -12,6 +15,12 @@
     <item
         android:id="@+id/messageCopy"
         android:title="@string/action_copy_text" />
+    <item
+        android:id="@+id/messagePin"
+        android:title="@string/action_pin" />
+    <item
+        android:id="@+id/messageProfile"
+        android:title="@string/action_view_profile" />
     <item
         android:id="@+id/messageDelete"
         android:title="@string/action_delete" />

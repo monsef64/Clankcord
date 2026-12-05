@@ -160,4 +160,13 @@
             android:orientation="vertical"></LinearLayout>
     </LinearLayout>
 
+    <fi.gtrxac.discord.FlowLayout
+        android:id="@+id/msgReactions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="4dp"
+        android:layout_marginRight="4dp"
+        android:layout_marginTop="2dp"
+        android:visibility="gone"></fi.gtrxac.discord.FlowLayout>
+
 </fi.gtrxac.discord.MessageRowLayout>

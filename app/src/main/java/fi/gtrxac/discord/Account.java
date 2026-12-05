@@ -2,6 +2,7 @@ package fi.gtrxac.discord;
 
 import android.util.Log;
 
+import java.io.ByteArrayOutputStream;
 import java.util.Hashtable;
 import java.util.Vector;
 
@@ -17,7 +18,10 @@ import fi.gtrxac.discord.core.model.DMChannel;
 import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.GuildMember;
 import fi.gtrxac.discord.core.model.Message;
+import fi.gtrxac.discord.core.model.Reaction;
 import fi.gtrxac.discord.core.model.Role;
+import fi.gtrxac.discord.core.model.User;
+import fi.gtrxac.discord.core.model.UserProfile;
 import util.Base64;
 
 /**
@@ -257,6 +261,92 @@ public class Account {
 
     public AbstractJSON postJSON(String route, JSONObject body) throws DiscordException {
         return postJSON(route, body, null);
+    }
+
+    /**
+     * Perform an authenticated PATCH request with a JSON body and parse the response as JSON.
+     */
+    public AbstractJSON patchJSON(String route, JSONObject body) throws DiscordException {
+        int responseCode;
+        String responseText;
+
+        Log.d(TAG, "PATCH " + route);
+
+        try {
+            HTTP h = createApiRequest("PATCH", route);
+            h.setData(body.build());
+            responseCode = h.getResponseCode();
+            responseText = h.getResponseString();
+        }
+        catch (Exception e) {
+            if (e == StandardHTTP.requestMethodException) {
+                throw new DiscordException("Operation is not supported",
+                    "Your device does not support the HTTP PATCH method", null);
+            }
+
+            Log.e(TAG, "PATCH " + route + " failed", e);
+            throw new DiscordException(e);
+        }
+
+        Log.d(TAG, "PATCH " + route + " -> HTTP " + responseCode);
+        return handleJSONResponse(responseCode, responseText);
+    }
+
+    /**
+     * Perform an authenticated PUT request with no request body.
+     */
+    public void putEmpty(String route) throws DiscordException {
+        int responseCode;
+        String responseText;
+
+        Log.d(TAG, "PUT " + route);
+
+        try {
+            HTTP h = createApiRequest("PUT", route);
+            h.setData("");
+            responseCode = h.getResponseCode();
+            responseText = h.getResponseString();
+        }
+        catch (Exception e) {
+            if (e == StandardHTTP.requestMethodException) {
+                throw new DiscordException("Operation is not supported",
+                    "Your device does not support the HTTP PUT method", null);
+            }
+
+            Log.e(TAG, "PUT " + route + " failed", e);
+            throw new DiscordException(e);
+        }
+
+        Log.d(TAG, "PUT " + route + " -> HTTP " + responseCode);
+        checkApiResponse(responseCode, responseText);
+    }
+
+    /**
+     * Perform an authenticated DELETE request with no request body.
+     */
+    public void deleteEmpty(String route) throws DiscordException {
+        int responseCode;
+        String responseText;
+
+        Log.d(TAG, "DELETE " + route);
+
+        try {
+            HTTP h = createApiRequest("DELETE", route);
+            responseCode = h.getResponseCode();
+            responseText = h.getResponseString();
+        }
+        catch (Exception e) {
+            if (e == StandardHTTP.requestMethodException) {
+                throw new DiscordException("Operation is not supported",
+                    "Your device does not support the HTTP DELETE method", null);
+            }
+
+            Log.e(TAG, "DELETE " + route + " failed", e);
+            throw new DiscordException(e);
+        }
+
+        Log.d(TAG, "DELETE " + route + " -> HTTP " + responseCode);
+        checkApiResponse(responseCode, responseText);
     }
 
     /**
@@ -650,5 +740,340 @@ public class Account {
         username = globalName != null ? globalName : me.getString("username", null);
 
         Log.d(TAG, "Logged in as user " + userId);
+    }
+
+    /**
+     * Fetch reactions added to a message with a specific emoji.
+     * Returns a Vector of Users who reacted.
+     */
+    public Vector getReactionUsers(Message message, Reaction reaction) throws DiscordException {
+        String route = "/channels/" + message.channelId + "/messages/" + message.id +
+            "/reactions/" + EmojiUtil.percentEncode(reaction.getApiName()) + "?limit=25";
+        JSONArray usersJson = (JSONArray) fetchJSON(route);
+
+        Vector users = new Vector();
+        for (int i = 0; i < usersJson.size(); i++) {
+            users.addElement(new User(usersJson.getObject(i)));
+        }
+        return users;
+    }
+
+    /**
+     * Add the current user's reaction with a specific emoji to a message.
+     */
+    public void addReaction(Message message, Reaction reaction) throws DiscordException {
+        String route = "/channels/" + message.channelId + "/messages/" + message.id +
+            "/reactions/" + EmojiUtil.percentEncode(reaction.getApiName()) + "/@me";
+        putEmpty(route);
+    }
+
+    /**
+     * Remove the current user's reaction with a specific emoji from a message.
+     */
+    public void removeReaction(Message message, Reaction reaction) throws DiscordException {
+        String route = "/channels/" + message.channelId + "/messages/" + message.id +
+            "/reactions/" + EmojiUtil.percentEncode(reaction.getApiName()) + "/@me";
+        deleteEmpty(route);
+    }
+
+    /**
+     * Fetch a channel's pinned messages, oldest first.
+     * Handles both the old (array of messages) and new (object with an items
+     * array) response formats, since the format depends on the API proxy.
+     */
+    public Vector getPinnedMessages(long channelId) throws DiscordException {
+        JSONArray pinsJson = null;
+
+        AbstractJSON response = fetchJSON("/channels/" + channelId + "/pins");
+        if (response instanceof JSONArray) {
+            pinsJson = (JSONArray) response;
+        }
+        else if (response instanceof JSONObject) {
+            pinsJson = ((JSONObject) response).getArray("items", null);
+        }
+
+        Vector result = new Vector();
+
+        if (pinsJson != null) {
+            for (int i = 0; i < pinsJson.size(); i++) {
+                try {
+                    // Old format: array items are messages themselves.
+                    // New format: items are objects with a "message" field.
+                    JSONObject itemData = pinsJson.getObject(i);
+                    JSONObject messageData = itemData.has("message")
+                        ? itemData.getObject("message")
+                        : itemData;
+
+                    result.addElement(new Message(messageData));
+                }
+                catch (Exception e) {
+                    Log.w(TAG, "Failed to parse pinned message", e);
+                }
+            }
+        }
+
+        Log.d(TAG, "Loaded " + result.size() + " pinned messages from channel " + channelId);
+        return result;
+    }
+
+    /**
+     * Pin a message in a channel.
+     */
+    public void pinMessage(Message message) throws DiscordException {
+        Log.d(TAG, "Pinning message " + message.id + " in channel " + message.channelId);
+        putEmpty("/channels/" + message.channelId + "/pins/" + message.id);
+        message.pinned = true;
+    }
+
+    /**
+     * Unpin a message from a channel.
+     */
+    public void unpinMessage(Message message) throws DiscordException {
+        Log.d(TAG, "Unpinning message " + message.id + " in channel " + message.channelId);
+        deleteEmpty("/channels/" + message.channelId + "/pins/" + message.id);
+        message.pinned = false;
+    }
+
+    /**
+     * Fetch a user's profile, including guild-specific info when a guild ID is given.
+     */
+    public UserProfile getUserProfile(long userId, long guildId, Vector guildRoles)
+        throws DiscordException {
+        String route = "/users/" + userId + "/profile";
+        if (guildId != 0) route += "?guild_id=" + guildId;
+
+        Log.d(TAG, "Fetching profile of user " + userId);
+        JSONObject profileJson = (JSONObject) fetchJSON(route);
+        return new UserProfile(profileJson, guildRoles);
+    }
+
+    /**
+     * Fetch a guild's members, newest members first (they are sorted by name
+     * in the member list view). Requests pages of up to 1000 members until
+     * either all members have been fetched or the given maximum is reached.
+     *
+     * @param guildRoles the guild's roles, used for resolving member name
+     *        colors; may be null to parse roles as IDs only
+     */
+    public Vector getGuildMembers(long guildId, int maxCount, Vector guildRoles)
+        throws DiscordException {
+        Vector members = new Vector();
+        long after = 0;
+
+        while (members.size() < maxCount) {
+            int limit = Math.min(1000, maxCount - members.size());
+
+            JSONArray page = (JSONArray) fetchJSON("/guilds/" + guildId + "/members?limit=" +
+                limit + (after == 0 ? "" : "&after=" + after));
+
+            for (int i = 0; i < page.size(); i++) {
+                try {
+                    members.addElement(new GuildMember(page.getObject(i), guildRoles));
+                }
+                catch (Exception e) {
+                    Log.w(TAG, "Failed to parse guild member", e);
+                }
+            }
+
+            // A full page means there may be more members
+            if (page.size() < limit) break;
+            after = ((GuildMember) members.lastElement()).id;
+        }
+
+        Log.d(TAG, "Loaded " + members.size() + " members for guild " + guildId);
+        return members;
+    }
+
+    public Vector getGuildMembers(long guildId, int maxCount) throws DiscordException {
+        return getGuildMembers(guildId, maxCount, null);
+    }
+
+    /**
+     * Fetch the recipients of a DM or group DM channel.
+     */
+    public Vector getChannelRecipients(long channelId) throws DiscordException {
+        JSONObject channelJson = (JSONObject) fetchJSON("/channels/" + channelId);
+        JSONArray recipientsJson = channelJson.getArray("recipients", null);
+
+        Vector users = new Vector();
+        if (recipientsJson == null) return users;
+
+        for (int i = 0; i < recipientsJson.size(); i++) {
+            try {
+                users.addElement(new User(recipientsJson.getObject(i)));
+            }
+            catch (Exception e) {
+                Log.w(TAG, "Failed to parse DM recipient", e);
+            }
+        }
+
+        return users;
+    }
+
+    /**
+     * Set (or, with a null argument, clear) the current user's custom status.
+     */
+    public void setCustomStatus(String text) throws DiscordException {
+        Log.d(TAG, "Setting custom status to " + (text != null ? "'" + text + "'" : "nothing"));
+
+        JSONObject status = new JSONObject();
+        status.put("text", text);
+        status.put("expires_at", null);
+        status.put("emoji_id", null);
+        status.put("emoji_name", null);
+
+        JSONObject body = new JSONObject();
+        body.put("custom_status", status);
+
+        patchJSON("/users/@me", body);
+    }
+
+    /**
+     * Send a message with one attached file to a channel, using a
+     * multipart/form-data request. The file data must fit in memory, so the
+     * caller should limit file sizes to a reasonable value.
+     *
+     * @param content message text, may be empty
+     * @param filename name of the attached file
+     * @param contentType MIME type of the attached file
+     * @param data contents of the attached file
+     */
+    public Message sendAttachment(long channelId, String content, String filename,
+        String contentType, byte[] data) throws DiscordException {
+        Log.d(TAG, "Sending attachment '" + filename + "' (" + data.length +
+            " bytes) to channel " + channelId);
+
+        JSONObject payload = new JSONObject();
+        payload.put("content", content);
+        payload.put("flags", 0);
+        payload.put("tts", false);
+
+        String boundary = "DiscofiBoundary" + Long.toHexString(
+            Double.doubleToLongBits(Math.random()));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        try {
+            // Part: payload_json (message data)
+            out.write(("--" + boundary + "\r\n").getBytes("UTF-8"));
+            out.write(("Content-Disposition: form-data; name=\"payload_json\"\r\n" +
+                "Content-Type: application/json\r\n\r\n").getBytes("UTF-8"));
+            out.write(payload.build().getBytes("UTF-8"));
+            out.write("\r\n".getBytes("UTF-8"));
+
+            // Part: files[0] (the attachment)
+            out.write(("--" + boundary + "\r\n").getBytes("UTF-8"));
+            out.write(("Content-Disposition: form-data; name=\"files[0]\"; filename=\"" +
+                filename.replaceAll("[\"\\r\\n]", "_") + "\"\r\n").getBytes("UTF-8"));
+            out.write(("Content-Type: " + contentType + "\r\n\r\n").getBytes("UTF-8"));
+            out.write(data);
+            out.write(("\r\n--" + boundary + "--\r\n").getBytes("UTF-8"));
+        }
+        catch (Exception e) {
+            throw new DiscordException(e);
+        }
+
+        byte[] body = out.toByteArray();
+
+        try {
+            HTTP h = createApiRequest("POST", "/channels/" + channelId + "/messages");
+            h.setHeader("Content-Type", "multipart/form-data; boundary=" + boundary);
+            h.setData(body);
+
+            int responseCode = h.getResponseCode();
+            String responseText = h.getResponseString();
+            JSONObject created = (JSONObject) handleJSONResponse(responseCode, responseText);
+            Log.d(TAG, "Attachment message sent, ID " + created.getString("id", "?"));
+            return new Message(created);
+        }
+        catch (DiscordException e) {
+            throw e;
+        }
+        catch (Exception e) {
+            Log.e(TAG, "Sending attachment to channel " + channelId + " failed", e);
+            throw new DiscordException(e);
+        }
+    }
+
+    /**
+     * Create a thread. If content is not null, a forum/media channel post is
+     * created with the given message as its first message; otherwise, a
+     * thread is created in a text channel.
+     *
+     * @param channelId channel to create the thread in (text or forum channel)
+     * @param name name of the thread
+     * @param content first message of a forum post, or null for a plain thread
+     */
+    public Channel createThread(long channelId, String name, String content)
+        throws DiscordException {
+        Log.d(TAG, "Creating thread '" + name + "' in channel " + channelId);
+
+        JSONObject body = new JSONObject();
+        body.put("name", name);
+        body.put("auto_archive_duration", 1440);
+        body.put("type", Channel.TYPE_PUBLIC_THREAD);
+
+        if (content != null) {
+            JSONObject message = new JSONObject();
+            message.put("content", content);
+            body.put("message", message);
+        }
+
+        JSONObject created = (JSONObject) postJSON("/channels/" + channelId + "/threads", body);
+        return new Channel(created);
+    }
+
+    /**
+     * Fetch a guild's active (unarchived) threads.
+     */
+    public Vector getActiveThreads(long guildId) throws DiscordException {
+        JSONObject response = (JSONObject) fetchJSON("/guilds/" + guildId + "/threads/active");
+        return parseThreadList(response);
+    }
+
+    /**
+     * Fetch a channel's archived public threads (first page, or pages after
+     * the given archive timestamp).
+     */
+    public ArchivedThreadList getArchivedThreads(long channelId, String before)
+        throws DiscordException {
+        String route = "/channels/" + channelId + "/threads/archived/public?limit=25";
+        if (before != null) {
+            route += "&before=" + EmojiUtil.percentEncode(before);
+        }
+
+        JSONObject response = (JSONObject) fetchJSON(route);
+
+        ArchivedThreadList result = new ArchivedThreadList();
+        result.threads = parseThreadList(response);
+        result.hasMore = response.getBoolean("has_more", false);
+        return result;
+    }
+
+    private Vector parseThreadList(JSONObject response) {
+        Vector result = new Vector();
+        JSONArray threadsJson = response.getArray("threads", null);
+
+        if (threadsJson != null) {
+            for (int i = 0; i < threadsJson.size(); i++) {
+                try {
+                    result.addElement(new Channel(threadsJson.getObject(i)));
+                }
+                catch (Exception e) {
+                    Log.w(TAG, "Failed to parse thread channel", e);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * A page of archived threads, with an indication of whether more pages
+     * can be fetched after this one.
+     */
+    public static class ArchivedThreadList {
+        public Vector threads;
+        public boolean hasMore;
     }
 }

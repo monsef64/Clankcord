@@ -33,7 +33,9 @@ public class Message {
     public boolean isStatus;
     public boolean isForwarded;
     public boolean isReply;
+    public boolean pinned;
     public Message reply;
+    public Vector reactions;  // Vector<Reaction>, or null if none
 
     public Message(JSONObject data) {
         id = Long.parseLong(data.getString("id"));
@@ -42,6 +44,7 @@ public class Message {
         mentionEveryone = data.getBoolean("mention_everyone", false);
 
         isEdited = (data.getString("edited_timestamp", null) != null);
+        pinned = data.getBoolean("pinned", false);
 
         JSONObject contentObject = getContentObject(data);
 
@@ -58,6 +61,7 @@ public class Message {
             parseEmbeds(contentObject);
             parseMentions(contentObject);
             parseMentionRoles(contentObject);
+            reactions = Reaction.parseList(data.getArray("reactions", null));
         }
     }
 

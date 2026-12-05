@@ -4,6 +4,9 @@
         android:id="@+id/mainRefresh"
         android:title="@string/action_refresh" />
     <item
+        android:id="@+id/mainCustomStatus"
+        android:title="@string/action_custom_status" />
+    <item
         android:id="@+id/mainSettings"
         android:title="@string/settings" />
     <item

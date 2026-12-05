@@ -82,4 +82,10 @@
         android:layout_height="wrap_content"
         android:text="@string/import_token_from_file" />
 
+    <Button
+        android:id="@+id/qrLoginButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/action_qr_login" />
+
 </LinearLayout>

@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.Log;
@@ -12,29 +14,41 @@ import android.text.Editable;
 import android.text.Html;
 import android.text.TextWatcher;
 import android.view.ContextMenu;
+import android.view.Gravity;
+import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
+import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.GridView;
 import android.widget.ImageButton;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ToggleButton;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.util.Vector;
 
 import cc.nnproject.json.JSONArray;
 import cc.nnproject.json.JSONObject;
+import fi.gtrxac.discord.core.model.Attachment;
 import fi.gtrxac.discord.core.model.Channel;
 import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.GuildMember;
 import fi.gtrxac.discord.core.model.Message;
 import fi.gtrxac.discord.core.model.Permissions;
+import fi.gtrxac.discord.core.model.Reaction;
+import fi.gtrxac.discord.core.model.User;
 
 /**
  * Message view for a channel or DM: reading (with pagination), clustering,
@@ -42,6 +56,11 @@ import fi.gtrxac.discord.core.model.Permissions;
  */
 public class ChatActivity extends Activity implements GatewayListener {
     private static final String TAG = "Chat";
+
+    private static final int REQUEST_PICK_FILE = 1;
+
+    /** Discord's maximum upload size (25 MiB). */
+    private static final int MAX_UPLOAD_SIZE = 25 * 1024 * 1024;
 
     private final Vector typingUsers = new Vector();
     private final Handler typingHandler = new Handler();
@@ -154,6 +173,26 @@ public class ChatActivity extends Activity implements GatewayListener {
                 return true;
             }
         });*/
+
+        ImageButton attachButton = (ImageButton) findViewById(R.id.attachButton);
+        attachButton.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!canSend() && activeEdit == null) {
+                    Toast.makeText(ChatActivity.this, R.string.no_send_permission,
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (guildId != 0 && myPermissions != -1 &&
+                    !Permissions.has(myPermissions, Permissions.ATTACH_FILES)) {
+                    Toast.makeText(ChatActivity.this, R.string.no_attach_permission,
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                Intent intent = new Intent(ChatActivity.this, FilePickerActivity.class);
+                startActivityForResult(intent, REQUEST_PICK_FILE);
+            }
+        });
 
         cancelReply.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -328,6 +367,87 @@ public class ChatActivity extends Activity implements GatewayListener {
         });
     }
 
+    public void onReactionAdd(JSONObject data) {
+        final Message message = findGatewayMessage(data);
+        if (message == null) return;
+
+        final Reaction reaction = new Reaction(data.getObject("emoji"));
+        final long userId = Long.parseLong(data.getString("user_id", "0"));
+
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+                applyReactionChange(message, reaction, true, userId);
+            }
+        });
+    }
+
+    public void onReactionRemove(JSONObject data) {
+        final Message message = findGatewayMessage(data);
+        if (message == null) return;
+
+        final Reaction reaction = new Reaction(data.getObject("emoji"));
+        final long userId = Long.parseLong(data.getString("user_id", "0"));
+
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+                applyReactionChange(message, reaction, false, userId);
+            }
+        });
+    }
+
+    public void onReactionRemoveAll(JSONObject data) {
+        final Message message = findGatewayMessage(data);
+        if (message == null) return;
+
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+
+                if (data.has("emoji")) {
+                    // All reactions with one emoji were removed
+                    if (message.reactions == null) return;
+
+                    Reaction removed = new Reaction(data.getObject("emoji"));
+                    for (int i = message.reactions.size() - 1; i >= 0; i--) {
+                        if (sameEmoji((Reaction) message.reactions.elementAt(i), removed)) {
+                            message.reactions.removeElementAt(i);
+                        }
+                    }
+                    if (message.reactions.size() == 0) message.reactions = null;
+                }
+                else {
+                    // All reactions of the message were removed
+                    message.reactions = null;
+                }
+
+                if (adapter != null) adapter.notifyDataSetChanged();
+            }
+        });
+    }
+
+    /**
+     * Find the message that a gateway event refers to, or null if the event is
+     * for another channel or a message that is not loaded.
+     */
+    private Message findGatewayMessage(JSONObject data) {
+        try {
+            if (Long.parseLong(data.getString("channel_id", null)) != channelId) return null;
+            long messageId = Long.parseLong(data.getString("message_id"));
+
+            for (int i = 0; i < messages.size(); i++) {
+                Message message = (Message) messages.elementAt(i);
+                if (message.id == messageId) return message;
+            }
+        }
+        catch (Exception e) {
+            Log.w(TAG, "Failed to resolve message for gateway reaction event", e);
+        }
+
+        return null;
+    }
+
     public void onMessageAck(JSONObject data) {
     }
 
@@ -459,6 +579,22 @@ public class ChatActivity extends Activity implements GatewayListener {
         AdapterView.AdapterContextMenuInfo info = (AdapterView.AdapterContextMenuInfo) menuInfo;
         Message message = (Message) messageList.getItemAtPosition(info.position);
         if (message.isForwarded) menu.findItem(R.id.messageEdit).setVisible(false);
+        if (message.isStatus) {
+            menu.findItem(R.id.messageAddReaction).setVisible(false);
+        }
+        else if (myPermissions != -1) {
+            // Hide the reaction option when the user cannot add reactions here
+            menu.findItem(R.id.messageAddReaction).setVisible(
+                Permissions.has(myPermissions, Permissions.ADD_REACTIONS));
+        }
+
+        MenuItem pinItem = menu.findItem(R.id.messagePin);
+        pinItem.setTitle(message.pinned ? R.string.action_unpin : R.string.action_pin);
+        if (guildId != 0 && myPermissions != -1) {
+            // In servers, only users with the manage messages permission can pin
+            pinItem.setVisible(Permissions.has(myPermissions, Permissions.MANAGE_MESSAGES));
+        }
+
         try {
             if (message.author.id != account.getUserID()) {
                 menu.findItem(R.id.messageEdit).setVisible(false);
@@ -479,6 +615,21 @@ public class ChatActivity extends Activity implements GatewayListener {
         final String name = author.nickname != null ? author.nickname : author.name;
 
         switch (item.getItemId()) {
+            case R.id.messageAddReaction:
+                if (!Permissions.has(myPermissions, Permissions.ADD_REACTIONS)) {
+                    Toast.makeText(ChatActivity.this, R.string.no_react_permission,
+                        Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                showReactionPicker(message);
+                return true;
+            case R.id.messagePin:
+                togglePin(message);
+                return true;
+            case R.id.messageProfile:
+                ProfileDialog.show(ChatActivity.this, account, guildId, guildRoles,
+                    message.author);
+                return true;
             case R.id.messageReply:
                 if (!canSend()) {
                     Toast.makeText(ChatActivity.this, R.string.no_send_permission,
@@ -581,13 +732,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                             messages.addAll(result);
                             cluster();
 
-                            adapter = new MessageListAdapter(ChatActivity.this, messages, account,
-                                guildId, guildRoles, new MessageListAdapter.OnReplyClickListener() {
-                                public void onReplyClick(Message reply) {
-                                    jumpToMessage(reply.id);
-                                }
-                            });
-                            messageList.setAdapter(adapter);
+                            createMessageAdapter();
 
                             if (messages.size() > 0) {
                                 messageList.setSelection(messages.size() - 1);
@@ -739,13 +884,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                             messages.addAll(result);
                             cluster();
 
-                            adapter = new MessageListAdapter(ChatActivity.this, messages, account,
-                                guildId, guildRoles, new MessageListAdapter.OnReplyClickListener() {
-                                public void onReplyClick(Message reply) {
-                                    jumpToMessage(reply.id);
-                                }
-                            });
-                            messageList.setAdapter(adapter);
+                            createMessageAdapter();
 
                             int olderCount = 0;
                             int newerCount = 0;
@@ -860,6 +999,133 @@ public class ChatActivity extends Activity implements GatewayListener {
      */
     private boolean canSend() {
         return myPermissions == -1 || Permissions.has(myPermissions, Permissions.SEND_MESSAGES);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_PICK_FILE || resultCode != RESULT_OK || data == null) return;
+
+        Uri uri = data.getData();
+        if (uri == null || !"file".equals(uri.getScheme())) return;
+
+        final File file = new File(uri.getPath());
+        if (!file.isFile()) return;
+
+        if (file.length() > MAX_UPLOAD_SIZE) {
+            Toast.makeText(this, R.string.attachment_too_large, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.title_send_attachment)
+            .setMessage(getString(R.string.attachment_confirm,
+                file.getName(), Attachment.formatSize((int) file.length())))
+            .setPositiveButton(R.string.action_send,
+                new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        uploadAttachment(file);
+                    }
+                })
+            .setNegativeButton(R.string.action_close, null)
+            .show();
+    }
+
+    /**
+     * Send the currently typed message with the given file attached to it.
+     */
+    private void uploadAttachment(final File file) {
+        if (sending) return;
+
+        final String text = composer.getText().toString().trim();
+
+        sending = true;
+        updateComposerState();
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                InputStream in = null;
+
+                try {
+                    // Read the file into memory (its size was checked before)
+                    ByteArrayOutputStream fileData = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    in = new FileInputStream(file);
+
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        fileData.write(buffer, 0, read);
+                    }
+
+                    final Message created = account.sendAttachment(channelId, text,
+                        file.getName(), Attachment.guessContentType(file.getName()),
+                        fileData.toByteArray());
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            sending = false;
+                            updateComposerState();
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            boolean exists = false;
+                            for (int i = 0; i < messages.size(); i++) {
+                                if (((Message) messages.elementAt(i)).id == created.id) {
+                                    exists = true;
+                                    break;
+                                }
+                            }
+                            if (!exists) {
+                                messages.add(created);
+                            }
+                            cluster();
+                            adapter.notifyDataSetChanged();
+                            messageList.setSelection(messages.size() - 1);
+                            composer.setText("");
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to send attachment '" + file.getName() + "'", e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            sending = false;
+                            updateComposerState();
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                getString(R.string.attachment_send_failed) + ": " + e.message,
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+                catch (Exception e) {
+                    Log.e(TAG, "Failed to read file '" + file.getName() + "'", e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            sending = false;
+                            updateComposerState();
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                getString(R.string.attachment_send_failed),
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+                finally {
+                    if (in != null) {
+                        try {
+                            in.close();
+                        }
+                        catch (Exception ignored) {}
+                    }
+                }
+            }
+        }.start();
     }
 
     /**
@@ -1046,6 +1312,453 @@ public class ChatActivity extends Activity implements GatewayListener {
             }
             above = m;
         }
+    }
+
+    /**
+     * Create the message list adapter and attach its event listeners.
+     */
+    private void createMessageAdapter() {
+        adapter = new MessageListAdapter(ChatActivity.this, messages, account,
+            guildId, guildRoles, new MessageListAdapter.OnReplyClickListener() {
+            public void onReplyClick(Message reply) {
+                jumpToMessage(reply.id);
+            }
+        });
+        adapter.setOnReactionClickListener(new MessageListAdapter.OnReactionClickListener() {
+            public void onReactionClick(Message message, Reaction reaction) {
+                if (reaction.me) {
+                    removeReaction(message, reaction);
+                }
+                else {
+                    addReaction(message, reaction);
+                }
+            }
+
+            public void onReactionLongClick(Message message, Reaction reaction) {
+                showReactionUsers(message, reaction);
+            }
+        });
+        messageList.setAdapter(adapter);
+    }
+
+    /**
+     * Whether two reactions refer to the same emoji. For standard emoji, the
+     * emoji character is the name; custom emoji also have an ID.
+     */
+    private static boolean sameEmoji(Reaction a, Reaction b) {
+        if (a.id == null || b.id == null) {
+            return a.id == b.id && a.name.equals(b.name);
+        }
+        return a.id.equals(b.id);
+    }
+
+    private long getMyUserId() {
+        try {
+            return account.getUserID();
+        }
+        catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void addReaction(final Message message, final Reaction reaction) {
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    account.addReaction(message, reaction);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            applyReactionChange(message, reaction, true, getMyUserId());
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to add reaction", e);
+                    showReactionError(e);
+                }
+            }
+        }.start();
+    }
+
+    private void removeReaction(final Message message, final Reaction reaction) {
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    account.removeReaction(message, reaction);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            applyReactionChange(message, reaction, false, getMyUserId());
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to remove reaction", e);
+                    showReactionError(e);
+                }
+            }
+        }.start();
+    }
+
+    private void showReactionError(final DiscordException e) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+                Toast.makeText(ChatActivity.this,
+                    "Failed to update reaction: " + e.message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    /**
+     * Update a message's reactions after a reaction was added or removed.
+     */
+    private void applyReactionChange(Message message, Reaction reaction, boolean added,
+        long userId) {
+        if (message.reactions == null) {
+            message.reactions = new Vector();
+        }
+
+        int index = -1;
+        for (int i = 0; i < message.reactions.size(); i++) {
+            if (sameEmoji((Reaction) message.reactions.elementAt(i), reaction)) {
+                index = i;
+                break;
+            }
+        }
+
+        if (added) {
+            if (index == -1) {
+                Reaction newReaction = new Reaction(reaction.name);
+                newReaction.id = reaction.id;
+                newReaction.animated = reaction.animated;
+                newReaction.count = 1;
+                newReaction.me = (userId == getMyUserId());
+                message.reactions.addElement(newReaction);
+            }
+            else {
+                Reaction existing = (Reaction) message.reactions.elementAt(index);
+                existing.count++;
+                if (userId == getMyUserId()) existing.me = true;
+            }
+        }
+        else {
+            if (index == -1) return;
+
+            Reaction existing = (Reaction) message.reactions.elementAt(index);
+            if (userId == getMyUserId()) existing.me = false;
+            existing.count--;
+
+            if (existing.count <= 0) {
+                message.reactions.removeElementAt(index);
+                if (message.reactions.size() == 0) message.reactions = null;
+            }
+        }
+
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    /**
+     * Show a dialog listing the users who reacted with a specific emoji.
+     */
+    private void showReactionUsers(final Message message, final Reaction reaction) {
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    final Vector users = account.getReactionUsers(message, reaction);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            StringBuffer names = new StringBuffer();
+                            for (int i = 0; i < users.size(); i++) {
+                                if (i > 0) names.append(", ");
+                                names.append(((User) users.elementAt(i)).name);
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                .setTitle(reaction.getFallbackName() + " (" + users.size() + ")")
+                                .setMessage(names.length() > 0
+                                    ? names.toString()
+                                    : getString(R.string.no_reactions))
+                                .setPositiveButton(R.string.action_close, null)
+                                .show();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to load reaction users", e);
+                    showReactionError(e);
+                }
+            }
+        }.start();
+    }
+
+    /**
+     * Show a dialog for picking an emoji to react with.
+     */
+    private void showReactionPicker(final Message message) {
+        GridView grid = new GridView(this);
+        grid.setNumColumns(8);
+        grid.setAdapter(new BaseAdapter() {
+            public int getCount() {
+                return EmojiUtil.PICKER_EMOJI.length;
+            }
+
+            public Object getItem(int position) {
+                return EmojiUtil.PICKER_EMOJI[position];
+            }
+
+            public long getItemId(int position) {
+                return position;
+            }
+
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) convertView;
+
+                if (view == null) {
+                    view = new TextView(ChatActivity.this);
+                    view.setLayoutParams(new ViewGroup.LayoutParams(dp(44), dp(44)));
+                    view.setGravity(Gravity.CENTER);
+                }
+
+                String emoji = EmojiUtil.PICKER_EMOJI[position];
+                android.text.SpannableStringBuilder sb =
+                    new android.text.SpannableStringBuilder(emoji);
+                Object span = MarkdownRenderer.createUnicodeEmojiSpan(
+                    ChatActivity.this, view, emoji);
+                if (span != null) {
+                    sb.setSpan(span, 0, emoji.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                view.setText(sb);
+
+                return view;
+            }
+        });
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.title_add_reaction)
+            .setView(grid)
+            .setNegativeButton(R.string.action_close, null)
+            .show();
+
+        grid.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                dialog.dismiss();
+                addReaction(message, new Reaction(EmojiUtil.PICKER_EMOJI[position]));
+            }
+        });
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /**
+     * Pin or unpin a message, depending on whether it is already pinned.
+     */
+    private void togglePin(final Message message) {
+        final boolean pinning = !message.pinned;
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    if (pinning) {
+                        account.pinMessage(message);
+                    }
+                    else {
+                        account.unpinMessage(message);
+                    }
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            if (adapter != null) adapter.notifyDataSetChanged();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to " + (pinning ? "pin" : "unpin") +
+                        " message " + message.id, e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            Toast.makeText(ChatActivity.this,
+                                getString(pinning ? R.string.pin_failed_pin
+                                    : R.string.pin_failed_unpin) + ": " + e.message,
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }.start();
+    }
+
+    public boolean onCreateOptionsMenu(Menu menu) {
+        MenuInflater inflater = getMenuInflater();
+        inflater.inflate(R.menu.chat, menu);
+
+        // Guild channel members are shown from the channel list instead
+        menu.findItem(R.id.chatMembers).setVisible(guildId == 0);
+
+        return true;
+    }
+
+    public boolean onOptionsItemSelected(MenuItem item) {
+        switch (item.getItemId()) {
+            case R.id.chatPinned:
+                showPinnedMessages();
+                return true;
+            case R.id.chatMembers:
+                showChannelMembers();
+                return true;
+            default:
+                return super.onOptionsItemSelected(item);
+        }
+    }
+
+    /**
+     * Show the members of a DM (the recipient's profile) or a group DM
+     * (a list of recipients).
+     */
+    private void showChannelMembers() {
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    final Vector users = account.getChannelRecipients(channelId);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            if (users.size() == 0) {
+                                Toast.makeText(ChatActivity.this, R.string.no_members,
+                                    Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+
+                            if (users.size() == 1) {
+                                // Regular DM: show the recipient's profile
+                                ProfileDialog.show(ChatActivity.this, account, 0, null,
+                                    (User) users.elementAt(0));
+                                return;
+                            }
+
+                            final String[] names = new String[users.size()];
+                            for (int i = 0; i < users.size(); i++) {
+                                names[i] = ((User) users.elementAt(i)).name;
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                .setTitle(R.string.members)
+                                .setItems(names, new DialogInterface.OnClickListener() {
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        ProfileDialog.show(ChatActivity.this, account, 0,
+                                            null, (User) users.elementAt(which));
+                                    }
+                                })
+                                .setNegativeButton(R.string.action_close, null)
+                                .show();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to load channel recipients for channel " + channelId, e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                "Failed to load members: " + e.message, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }.start();
+    }
+
+    /**
+     * Show a dialog listing the channel's pinned messages. Selecting a
+     * message jumps to it in the chat.
+     */
+    private void showPinnedMessages() {
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    final Vector pins = account.getPinnedMessages(channelId);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            if (pins.size() == 0) {
+                                Toast.makeText(ChatActivity.this, R.string.no_pinned,
+                                    Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+
+                            final String[] previews = new String[pins.size()];
+                            for (int i = 0; i < pins.size(); i++) {
+                                Message message = (Message) pins.elementAt(i);
+
+                                String author = message.author.name;
+                                String content = message.content;
+                                if (content.length() == 0 &&
+                                    (message.attachments != null || message.embeds != null)) {
+                                    content = getString(R.string.no_content);
+                                }
+
+                                previews[i] = author + ": " + content;
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                .setTitle(R.string.title_pinned)
+                                .setItems(previews, new DialogInterface.OnClickListener() {
+                                    public void onClick(DialogInterface dialog, int which) {
+                                        Message message = (Message) pins.elementAt(which);
+                                        jumpToMessage(message.id);
+                                    }
+                                })
+                                .setNegativeButton(R.string.action_close, null)
+                                .show();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to load pinned messages for channel " + channelId, e);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+                            Toast.makeText(ChatActivity.this,
+                                "Failed to load pinned messages: " + e.message,
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }.start();
     }
 
     private void showProgress(final boolean show) {

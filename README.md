@@ -17,34 +17,34 @@ Discofi-Android is a new Discord client for legacy Android devices targeting ver
 ## Status
 ### Working
 * Password/token login
+* QR login (with a proxy connection; direct QR login is not implemented yet)
 * Multiple accounts
 * Main menu with servers, DMs, and inbox
 * Channel list with categories
 * Chat screen with pagination, avatars, replies, timestamps
 * Sending messages and replies
+* Sending attachments (files up to 25 MB)
 * Viewing attachments and embeds
 * Text formatting with [nnmarkdown](https://github.com/shinovon/nnmarkdown)
 * Emojis
 * Message editing and deleting
 * Jumping to replies
+* Reactions (add, remove, and view who reacted; updated in real time)
+* Pinned messages (pin, unpin, and view a channel's pins)
+* Threads and forum/media channel posts (viewing and creating)
+* User profiles (avatar, banner, bio, roles, join dates)
+* Member lists on servers and group DMs
+* Custom status
 * Gateway
 * Settings for theme, message count, etc.
+* Native Holo UI on Android 3.0 or higher
 * Unread indicator
 * Ping indicator
 * Notifications
 
 ### Planned for later
-* Threads
-* Forums
-* Reactions
-* Sending attachments
-* QR login
-* Pinned messages
-* User profiles
-* Member lists on servers and group DMs
-* Custom status
 * Voice chat
-* Native Holo UI on Android 4.x or higher
+* QR login without a gateway proxy (Discord's encrypted remote auth protocol)
 
 ### Not planned
 * Friend requests (unsafe)

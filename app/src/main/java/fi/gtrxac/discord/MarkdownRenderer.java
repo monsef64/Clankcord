@@ -604,6 +604,24 @@ public class MarkdownRenderer implements MarkdownListener {
         appendEmojiText(emoji, font, EmojiSpan.unicode(context, view, emoji, codepoints));
     }
 
+    /**
+     * Create a span that displays a unicode emoji using the bundled Twemoji
+     * assets. Public so that emoji can be shown outside message rendering
+     * (e.g. reaction chips and the reaction picker).
+     */
+    public static Object createUnicodeEmojiSpan(Context context, TextView view, String emoji) {
+        return EmojiSpan.unicode(context, view, emoji, EmojiUtil.getCodepointsWithFe0f(emoji));
+    }
+
+    /**
+     * Create a span that displays a custom (server) emoji, which is downloaded
+     * from the CDN.
+     */
+    public static Object createCustomEmojiSpan(Context context, TextView view, String name,
+        String cdnUrl, String id, boolean animated) {
+        return EmojiSpan.custom(context, view, name, cdnUrl, id, animated);
+    }
+
     private void appendEmojiText(String text, int font, EmojiSpan span) {
         int start = out.length();
         out.append(text);

@@ -58,6 +58,52 @@ public class Attachment {
             (filename != null && filename.toLowerCase().endsWith(".gif"));
     }
 
+    /**
+     * Guess the MIME type of a file from its extension. Used when uploading
+     * attachments.
+     */
+    public static String guessContentType(String filename) {
+        if (filename == null) return "application/octet-stream";
+
+        String name = filename.toLowerCase();
+        int dot = name.lastIndexOf('.');
+        if (dot == -1) return "application/octet-stream";
+
+        String ext = name.substring(dot + 1);
+
+        if (ext.equals("jpg") || ext.equals("jpeg")) return "image/jpeg";
+        if (ext.equals("png")) return "image/png";
+        if (ext.equals("gif")) return "image/gif";
+        if (ext.equals("webp")) return "image/webp";
+        if (ext.equals("bmp")) return "image/bmp";
+        if (ext.equals("heic")) return "image/heic";
+        if (ext.equals("mp4")) return "video/mp4";
+        if (ext.equals("webm")) return "video/webm";
+        if (ext.equals("mov")) return "video/quicktime";
+        if (ext.equals("3gp")) return "video/3gpp";
+        if (ext.equals("mkv")) return "video/x-matroska";
+        if (ext.equals("avi")) return "video/x-msvideo";
+        if (ext.equals("mp3")) return "audio/mpeg";
+        if (ext.equals("ogg") || ext.equals("oga") || ext.equals("opus")) return "audio/ogg";
+        if (ext.equals("wav")) return "audio/x-wav";
+        if (ext.equals("m4a")) return "audio/mp4";
+        if (ext.equals("flac")) return "audio/flac";
+        if (ext.equals("txt")) return "text/plain";
+        if (ext.equals("pdf")) return "application/pdf";
+        if (ext.equals("zip")) return "application/zip";
+        if (ext.equals("apk")) return "application/vnd.android.package-archive";
+        if (ext.equals("doc")) return "application/msword";
+        if (ext.equals("docx")) {
+            return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        }
+        if (ext.equals("xls")) return "application/vnd.ms-excel";
+        if (ext.equals("xlsx")) {
+            return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        }
+
+        return "application/octet-stream";
+    }
+
     private static int getPreviewWidth(int maxWidth) {
         int width = maxWidth > 0 ? maxWidth : 512;
         if (width > MAX_PREVIEW_WIDTH) width = MAX_PREVIEW_WIDTH;
