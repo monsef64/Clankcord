@@ -13,6 +13,9 @@ public class Channel {
     public static final int TYPE_GROUP_DM = 3;
     public static final int TYPE_GUILD_CATEGORY = 4;
     public static final int TYPE_GUILD_NEWS = 5;
+    public static final int TYPE_ANNOUNCEMENT_THREAD = 10;
+    public static final int TYPE_PUBLIC_THREAD = 11;
+    public static final int TYPE_PRIVATE_THREAD = 12;
     public static final int TYPE_GUILD_FORUM = 15;
     public static final int TYPE_GUILD_MEDIA = 16;
 
@@ -28,6 +31,12 @@ public class Channel {
     public int flags;
     public Vector overwrites;
     public long myPermissions = -1;
+
+    // Thread metadata, valid only for thread channels (see isThread())
+    public boolean threadArchived;
+    public String threadArchiveTimestamp;
+    public int threadMessageCount;
+    public int threadMemberCount;
 
     public Channel() {
     }
@@ -52,6 +61,29 @@ public class Channel {
                 overwrites.addElement(new Permissions.Overwrite(overwritesJson.getObject(i)));
             }
         }
+
+        JSONObject threadMetadata = data.getObject("thread_metadata", null);
+        if (threadMetadata != null) {
+            threadArchived = threadMetadata.getBoolean("archived", false);
+            threadArchiveTimestamp = threadMetadata.getString("archive_timestamp", null);
+            threadMessageCount = threadMetadata.getInt("message_count", 0);
+            threadMemberCount = threadMetadata.getInt("member_count", 0);
+        }
+    }
+
+    /**
+     * Whether this channel is a thread (of any type).
+     */
+    public boolean isThread() {
+        return type == TYPE_ANNOUNCEMENT_THREAD || type == TYPE_PUBLIC_THREAD ||
+            type == TYPE_PRIVATE_THREAD;
+    }
+
+    /**
+     * Whether this channel is a forum or media channel, where posts are threads.
+     */
+    public boolean isForum() {
+        return type == TYPE_GUILD_FORUM || type == TYPE_GUILD_MEDIA;
     }
 
     /**
@@ -296,6 +328,7 @@ public class Channel {
      * Whether clicking this channel can open a chat screen.
      */
     public boolean isMessageable() {
-        return type == TYPE_GUILD_TEXT || type == TYPE_GUILD_NEWS || type == TYPE_GUILD_VOICE;
+        return type == TYPE_GUILD_TEXT || type == TYPE_GUILD_NEWS || type == TYPE_GUILD_VOICE ||
+            isThread();
     }
 }

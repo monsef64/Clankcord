@@ -12,4 +12,8 @@
     <color name="mention_foreground_light">#5865F2</color>
     <color name="badge_background">#5865F2</color>
     <color name="mention_badge_background">#DA373C</color>
+    <color name="reaction_background_dark">#333333</color>
+    <color name="reaction_background_light">#D8D8D8</color>
+    <color name="reaction_background_me_dark">#4D5865F2</color>
+    <color name="reaction_background_me_light">#4D5865F2</color>
 </resources>

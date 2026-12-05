@@ -12,14 +12,19 @@ import android.text.Editable;
 import android.text.Html;
 import android.text.TextWatcher;
 import android.view.ContextMenu;
+import android.view.Gravity;
+import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
+import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.GridView;
 import android.widget.ImageButton;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -35,6 +40,8 @@ import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.GuildMember;
 import fi.gtrxac.discord.core.model.Message;
 import fi.gtrxac.discord.core.model.Permissions;
+import fi.gtrxac.discord.core.model.Reaction;
+import fi.gtrxac.discord.core.model.User;
 
 /**
  * Message view for a channel or DM: reading (with pagination), clustering,
@@ -328,6 +335,87 @@ public class ChatActivity extends Activity implements GatewayListener {
         });
     }
 
+    public void onReactionAdd(JSONObject data) {
+        final Message message = findGatewayMessage(data);
+        if (message == null) return;
+
+        final Reaction reaction = new Reaction(data.getObject("emoji"));
+        final long userId = Long.parseLong(data.getString("user_id", "0"));
+
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+                applyReactionChange(message, reaction, true, userId);
+            }
+        });
+    }
+
+    public void onReactionRemove(JSONObject data) {
+        final Message message = findGatewayMessage(data);
+        if (message == null) return;
+
+        final Reaction reaction = new Reaction(data.getObject("emoji"));
+        final long userId = Long.parseLong(data.getString("user_id", "0"));
+
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+                applyReactionChange(message, reaction, false, userId);
+            }
+        });
+    }
+
+    public void onReactionRemoveAll(JSONObject data) {
+        final Message message = findGatewayMessage(data);
+        if (message == null) return;
+
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+
+                if (data.has("emoji")) {
+                    // All reactions with one emoji were removed
+                    if (message.reactions == null) return;
+
+                    Reaction removed = new Reaction(data.getObject("emoji"));
+                    for (int i = message.reactions.size() - 1; i >= 0; i--) {
+                        if (sameEmoji((Reaction) message.reactions.elementAt(i), removed)) {
+                            message.reactions.removeElementAt(i);
+                        }
+                    }
+                    if (message.reactions.size() == 0) message.reactions = null;
+                }
+                else {
+                    // All reactions of the message were removed
+                    message.reactions = null;
+                }
+
+                if (adapter != null) adapter.notifyDataSetChanged();
+            }
+        });
+    }
+
+    /**
+     * Find the message that a gateway event refers to, or null if the event is
+     * for another channel or a message that is not loaded.
+     */
+    private Message findGatewayMessage(JSONObject data) {
+        try {
+            if (Long.parseLong(data.getString("channel_id", null)) != channelId) return null;
+            long messageId = Long.parseLong(data.getString("message_id"));
+
+            for (int i = 0; i < messages.size(); i++) {
+                Message message = (Message) messages.elementAt(i);
+                if (message.id == messageId) return message;
+            }
+        }
+        catch (Exception e) {
+            Log.w(TAG, "Failed to resolve message for gateway reaction event", e);
+        }
+
+        return null;
+    }
+
     public void onMessageAck(JSONObject data) {
     }
 
@@ -459,6 +547,14 @@ public class ChatActivity extends Activity implements GatewayListener {
         AdapterView.AdapterContextMenuInfo info = (AdapterView.AdapterContextMenuInfo) menuInfo;
         Message message = (Message) messageList.getItemAtPosition(info.position);
         if (message.isForwarded) menu.findItem(R.id.messageEdit).setVisible(false);
+        if (message.isStatus) {
+            menu.findItem(R.id.messageAddReaction).setVisible(false);
+        }
+        else if (myPermissions != -1) {
+            // Hide the reaction option when the user cannot add reactions here
+            menu.findItem(R.id.messageAddReaction).setVisible(
+                Permissions.has(myPermissions, Permissions.ADD_REACTIONS));
+        }
         try {
             if (message.author.id != account.getUserID()) {
                 menu.findItem(R.id.messageEdit).setVisible(false);
@@ -479,6 +575,14 @@ public class ChatActivity extends Activity implements GatewayListener {
         final String name = author.nickname != null ? author.nickname : author.name;
 
         switch (item.getItemId()) {
+            case R.id.messageAddReaction:
+                if (!Permissions.has(myPermissions, Permissions.ADD_REACTIONS)) {
+                    Toast.makeText(ChatActivity.this, R.string.no_react_permission,
+                        Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                showReactionPicker(message);
+                return true;
             case R.id.messageReply:
                 if (!canSend()) {
                     Toast.makeText(ChatActivity.this, R.string.no_send_permission,
@@ -581,13 +685,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                             messages.addAll(result);
                             cluster();
 
-                            adapter = new MessageListAdapter(ChatActivity.this, messages, account,
-                                guildId, guildRoles, new MessageListAdapter.OnReplyClickListener() {
-                                public void onReplyClick(Message reply) {
-                                    jumpToMessage(reply.id);
-                                }
-                            });
-                            messageList.setAdapter(adapter);
+                            createMessageAdapter();
 
                             if (messages.size() > 0) {
                                 messageList.setSelection(messages.size() - 1);
@@ -739,13 +837,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                             messages.addAll(result);
                             cluster();
 
-                            adapter = new MessageListAdapter(ChatActivity.this, messages, account,
-                                guildId, guildRoles, new MessageListAdapter.OnReplyClickListener() {
-                                public void onReplyClick(Message reply) {
-                                    jumpToMessage(reply.id);
-                                }
-                            });
-                            messageList.setAdapter(adapter);
+                            createMessageAdapter();
 
                             int olderCount = 0;
                             int newerCount = 0;
@@ -1046,6 +1138,255 @@ public class ChatActivity extends Activity implements GatewayListener {
             }
             above = m;
         }
+    }
+
+    /**
+     * Create the message list adapter and attach its event listeners.
+     */
+    private void createMessageAdapter() {
+        adapter = new MessageListAdapter(ChatActivity.this, messages, account,
+            guildId, guildRoles, new MessageListAdapter.OnReplyClickListener() {
+            public void onReplyClick(Message reply) {
+                jumpToMessage(reply.id);
+            }
+        });
+        adapter.setOnReactionClickListener(new MessageListAdapter.OnReactionClickListener() {
+            public void onReactionClick(Message message, Reaction reaction) {
+                if (reaction.me) {
+                    removeReaction(message, reaction);
+                }
+                else {
+                    addReaction(message, reaction);
+                }
+            }
+
+            public void onReactionLongClick(Message message, Reaction reaction) {
+                showReactionUsers(message, reaction);
+            }
+        });
+        messageList.setAdapter(adapter);
+    }
+
+    /**
+     * Whether two reactions refer to the same emoji. For standard emoji, the
+     * emoji character is the name; custom emoji also have an ID.
+     */
+    private static boolean sameEmoji(Reaction a, Reaction b) {
+        if (a.id == null || b.id == null) {
+            return a.id == b.id && a.name.equals(b.name);
+        }
+        return a.id.equals(b.id);
+    }
+
+    private long getMyUserId() {
+        try {
+            return account.getUserID();
+        }
+        catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void addReaction(final Message message, final Reaction reaction) {
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    account.addReaction(message, reaction);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            applyReactionChange(message, reaction, true, getMyUserId());
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to add reaction", e);
+                    showReactionError(e);
+                }
+            }
+        }.start();
+    }
+
+    private void removeReaction(final Message message, final Reaction reaction) {
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    account.removeReaction(message, reaction);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            applyReactionChange(message, reaction, false, getMyUserId());
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to remove reaction", e);
+                    showReactionError(e);
+                }
+            }
+        }.start();
+    }
+
+    private void showReactionError(final DiscordException e) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+                Toast.makeText(ChatActivity.this,
+                    "Failed to update reaction: " + e.message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    /**
+     * Update a message's reactions after a reaction was added or removed.
+     */
+    private void applyReactionChange(Message message, Reaction reaction, boolean added,
+        long userId) {
+        if (message.reactions == null) {
+            message.reactions = new Vector();
+        }
+
+        int index = -1;
+        for (int i = 0; i < message.reactions.size(); i++) {
+            if (sameEmoji((Reaction) message.reactions.elementAt(i), reaction)) {
+                index = i;
+                break;
+            }
+        }
+
+        if (added) {
+            if (index == -1) {
+                Reaction newReaction = new Reaction(reaction.name);
+                newReaction.id = reaction.id;
+                newReaction.animated = reaction.animated;
+                newReaction.count = 1;
+                newReaction.me = (userId == getMyUserId());
+                message.reactions.addElement(newReaction);
+            }
+            else {
+                Reaction existing = (Reaction) message.reactions.elementAt(index);
+                existing.count++;
+                if (userId == getMyUserId()) existing.me = true;
+            }
+        }
+        else {
+            if (index == -1) return;
+
+            Reaction existing = (Reaction) message.reactions.elementAt(index);
+            if (userId == getMyUserId()) existing.me = false;
+            existing.count--;
+
+            if (existing.count <= 0) {
+                message.reactions.removeElementAt(index);
+                if (message.reactions.size() == 0) message.reactions = null;
+            }
+        }
+
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    /**
+     * Show a dialog listing the users who reacted with a specific emoji.
+     */
+    private void showReactionUsers(final Message message, final Reaction reaction) {
+        showProgress(true);
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    final Vector users = account.getReactionUsers(message, reaction);
+
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (isFinishing()) return;
+                            showProgress(false);
+
+                            StringBuffer names = new StringBuffer();
+                            for (int i = 0; i < users.size(); i++) {
+                                if (i > 0) names.append(", ");
+                                names.append(((User) users.elementAt(i)).name);
+                            }
+
+                            new AlertDialog.Builder(ChatActivity.this)
+                                .setTitle(reaction.getFallbackName() + " (" + users.size() + ")")
+                                .setMessage(names.length() > 0
+                                    ? names.toString()
+                                    : getString(R.string.no_reactions))
+                                .setPositiveButton(R.string.action_close, null)
+                                .show();
+                        }
+                    });
+                }
+                catch (final DiscordException e) {
+                    Log.e(TAG, "Failed to load reaction users", e);
+                    showReactionError(e);
+                }
+            }
+        }.start();
+    }
+
+    /**
+     * Show a dialog for picking an emoji to react with.
+     */
+    private void showReactionPicker(final Message message) {
+        GridView grid = new GridView(this);
+        grid.setNumColumns(8);
+        grid.setAdapter(new BaseAdapter() {
+            public int getCount() {
+                return EmojiUtil.PICKER_EMOJI.length;
+            }
+
+            public Object getItem(int position) {
+                return EmojiUtil.PICKER_EMOJI[position];
+            }
+
+            public long getItemId(int position) {
+                return position;
+            }
+
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) convertView;
+
+                if (view == null) {
+                    view = new TextView(ChatActivity.this);
+                    view.setLayoutParams(new ViewGroup.LayoutParams(dp(44), dp(44)));
+                    view.setGravity(Gravity.CENTER);
+                }
+
+                String emoji = EmojiUtil.PICKER_EMOJI[position];
+                android.text.SpannableStringBuilder sb =
+                    new android.text.SpannableStringBuilder(emoji);
+                Object span = MarkdownRenderer.createUnicodeEmojiSpan(
+                    ChatActivity.this, view, emoji);
+                if (span != null) {
+                    sb.setSpan(span, 0, emoji.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                view.setText(sb);
+
+                return view;
+            }
+        });
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.title_add_reaction)
+            .setView(grid)
+            .setNegativeButton(R.string.action_close, null)
+            .show();
+
+        grid.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                dialog.dismiss();
+                addReaction(message, new Reaction(EmojiUtil.PICKER_EMOJI[position]));
+            }
+        });
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private void showProgress(final boolean show) {

@@ -28,6 +28,8 @@ public class Theme {
     public static int mentionBackground;
     public static int mentionForeground;
     public static int badgeBackground;
+    public static int reactionBackground;
+    public static int reactionBackgroundMe;
 
     public static void loadLightTheme(Context c) {
         embedBackground = c.getResources().getColor(R.color.embed_background_light);
@@ -38,6 +40,8 @@ public class Theme {
         mentionBackground = c.getResources().getColor(R.color.mention_background);
         mentionForeground = c.getResources().getColor(R.color.mention_foreground_light);
         badgeBackground = c.getResources().getColor(R.color.badge_background);
+        reactionBackground = c.getResources().getColor(R.color.reaction_background_light);
+        reactionBackgroundMe = c.getResources().getColor(R.color.reaction_background_me_light);
     }
 
     public static void loadDarkTheme(Context c) {
@@ -49,6 +53,8 @@ public class Theme {
         mentionBackground = c.getResources().getColor(R.color.mention_background);
         mentionForeground = c.getResources().getColor(R.color.mention_foreground_dark);
         badgeBackground = c.getResources().getColor(R.color.badge_background);
+        reactionBackground = c.getResources().getColor(R.color.reaction_background_dark);
+        reactionBackgroundMe = c.getResources().getColor(R.color.reaction_background_me_dark);
     }
 
     public static void load(Activity activity) {

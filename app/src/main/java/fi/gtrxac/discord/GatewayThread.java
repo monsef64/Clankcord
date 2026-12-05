@@ -184,6 +184,42 @@ public class GatewayThread extends Thread {
         }
     }
 
+    private static void notifyReactionAdd(JSONObject data) {
+        GatewayListener[] targets = getListeners();
+        for (int i = 0; i < targets.length; i++) {
+            try {
+                targets[i].onReactionAdd(data);
+            }
+            catch (Exception e) {
+                Log.e(TAG, "Listener failed handling MESSAGE_REACTION_ADD", e);
+            }
+        }
+    }
+
+    private static void notifyReactionRemove(JSONObject data) {
+        GatewayListener[] targets = getListeners();
+        for (int i = 0; i < targets.length; i++) {
+            try {
+                targets[i].onReactionRemove(data);
+            }
+            catch (Exception e) {
+                Log.e(TAG, "Listener failed handling MESSAGE_REACTION_REMOVE", e);
+            }
+        }
+    }
+
+    private static void notifyReactionRemoveAll(JSONObject data) {
+        GatewayListener[] targets = getListeners();
+        for (int i = 0; i < targets.length; i++) {
+            try {
+                targets[i].onReactionRemoveAll(data);
+            }
+            catch (Exception e) {
+                Log.e(TAG, "Listener failed handling MESSAGE_REACTION_REMOVE_ALL", e);
+            }
+        }
+    }
+
     private static void notifyChannelUnread(JSONObject data) {
         GatewayListener[] targets = getListeners();
         for (int i = 0; i < targets.length; i++) {
@@ -403,6 +439,10 @@ public class GatewayThread extends Thread {
                         events.add("READY");
                         events.add("CHANNEL_UNREAD_UPDATE");
                         events.add("PASSIVE_UPDATE_V2");
+                        events.add("MESSAGE_REACTION_ADD");
+                        events.add("MESSAGE_REACTION_REMOVE");
+                        events.add("MESSAGE_REACTION_REMOVE_ALL");
+                        events.add("MESSAGE_REACTION_REMOVE_EMOJI");
 
                         JSONObject connData = new JSONObject();
                         connData.put("supported_events", events);
@@ -449,6 +489,22 @@ public class GatewayThread extends Thread {
                     else if (op.equals("GUILD_MEMBERS_CHUNK")) {
                         JSONObject data = message.getObject("d");
                         notifyGuildMembersChunk(data);
+                    }
+                    else if (op.equals("MESSAGE_REACTION_ADD")) {
+                        JSONObject data = message.getObject("d");
+                        notifyReactionAdd(data);
+                    }
+                    else if (op.equals("MESSAGE_REACTION_REMOVE")) {
+                        JSONObject data = message.getObject("d");
+                        notifyReactionRemove(data);
+                    }
+                    else if (op.equals("MESSAGE_REACTION_REMOVE_ALL")) {
+                        JSONObject data = message.getObject("d");
+                        notifyReactionRemoveAll(data);
+                    }
+                    else if (op.equals("MESSAGE_REACTION_REMOVE_EMOJI")) {
+                        JSONObject data = message.getObject("d");
+                        notifyReactionRemoveAll(data);
                     }
                     else if (op.equals("PRESENCE_UPDATE")) {
                         JSONObject data = message.getObject("d");

@@ -121,4 +121,8 @@
     <string name="notification_attachments_single">(1 attachment)</string>
     <string name="notification_attachments_multiple">(%1$d attachments)</string>
 
+    <string name="action_add_reaction">Add Reaction</string>
+    <string name="no_react_permission">You do not have permission to add reactions here.</string>
+    <string name="title_add_reaction">Add a reaction</string>
+    <string name="no_reactions">No reactions.</string>
 </resources>
