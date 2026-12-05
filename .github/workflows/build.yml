@@ -107,15 +107,42 @@ jobs:
             echo "key.password=$KEY_PASSWORD"
           } > keystore.properties
 
+      # Maven Central rate-limits GitHub runner IPs (HTTP 429), so Gradle
+      # builds are retried a few times. Gradle caches each artifact it has
+      # already downloaded, so each attempt makes progress.
       - name: Build debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee debug-build.log
+          attempt=1
+          while true; do
+            if ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee debug-build.log; then
+              break
+            fi
+            if [ $attempt -ge 5 ]; then
+              echo "::error::Gradle debug build failed after $attempt attempts"
+              exit 1
+            fi
+            echo "::warning::Gradle debug build failed (attempt $attempt/5), retrying in 30 s"
+            sleep 30
+            attempt=$((attempt + 1))
+          done
 
       - name: Build release APK
         run: |
           set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee release-build.log
+          attempt=1
+          while true; do
+            if ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee release-build.log; then
+              break
+            fi
+            if [ $attempt -ge 5 ]; then
+              echo "::error::Gradle release build failed after $attempt attempts"
+              exit 1
+            fi
+            echo "::warning::Gradle release build failed (attempt $attempt/5), retrying in 30 s"
+            sleep 30
+            attempt=$((attempt + 1))
+          done
 
       # The Gradle error summary is surfaced as check-run annotations, so it
       # is visible from the API and the Actions UI without downloading logs.
