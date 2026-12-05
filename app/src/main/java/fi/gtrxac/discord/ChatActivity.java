@@ -367,7 +367,7 @@ public class ChatActivity extends Activity implements GatewayListener {
         });
     }
 
-    public void onReactionAdd(JSONObject data) {
+    public void onReactionAdd(final JSONObject data) {
         final Message message = findGatewayMessage(data);
         if (message == null) return;
 
@@ -382,7 +382,7 @@ public class ChatActivity extends Activity implements GatewayListener {
         });
     }
 
-    public void onReactionRemove(JSONObject data) {
+    public void onReactionRemove(final JSONObject data) {
         final Message message = findGatewayMessage(data);
         if (message == null) return;
 
@@ -397,7 +397,7 @@ public class ChatActivity extends Activity implements GatewayListener {
         });
     }
 
-    public void onReactionRemoveAll(JSONObject data) {
+    public void onReactionRemoveAll(final JSONObject data) {
         final Message message = findGatewayMessage(data);
         if (message == null) return;
 
