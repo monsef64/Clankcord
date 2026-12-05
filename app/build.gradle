@@ -32,6 +32,13 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+
+    lintOptions {
+        // New features ship with English-only strings first; untranslated
+        // strings fall back to the default locale at runtime, so missing
+        // translations must not fail release (lintVital) builds.
+        disable 'MissingTranslation', 'ExtraTranslation'
+    }
 }
 
 apply from: 'twemoji.gradle'
