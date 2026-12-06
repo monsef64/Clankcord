@@ -10,28 +10,36 @@
 
 #include <string.h>
 
-// Glyph metrics scale of the loaded font
-float cc_fontScale = 1.0f;
-const stbtt_fontinfo *cc_fontInfo = NULL;
+// Per-font metrics, set by the renderer while baking fonts.
+// Index 0 = regular, 1 = bold (a missing bold font falls back to regular).
+float cc_fontScale[2] = {1.0f, 1.0f};
+const stbtt_fontinfo *cc_fontInfo[2] = {NULL, NULL};
 
 /**
- * Measure a text slice with the loaded font. Clay calls this with word
- * slices when wrapping, so it must handle any slice of text.
+ * Measure a text slice with the font selected by config->fontId. Clay calls
+ * this with word slices when wrapping, so it must handle any slice of text.
  */
 Clay_Dimensions CC_MeasureText(Clay_StringSlice text, Clay_TextElementConfig *config,
     void *userData) {
-    (void) config;
     (void) userData;
 
-    if (cc_fontInfo == NULL) {
+    int fontId = (config != NULL && config->fontId == CC_FONT_BOLD &&
+        cc_fontInfo[CC_FONT_BOLD] != NULL)
+        ? CC_FONT_BOLD : CC_FONT_REGULAR;
+
+    if (cc_fontInfo[fontId] == NULL) {
         Clay_Dimensions dim = {0, 0};
         return dim;
     }
 
+    const stbtt_fontinfo *font = cc_fontInfo[fontId];
+
     float width = 0;
     float lineHeight = 0;
-    float fontSizeHeight = (config != NULL && config->fontSize > 0) ? config->fontSize : 32.0f;
-    float scale = stbtt_ScaleForPixelHeight(cc_fontInfo, fontSizeHeight);
+    float fontSizeHeight =
+        (config != NULL && config->fontSize > 0) ? (float) config->fontSize : 32.0f;
+    float scale = stbtt_ScaleForPixelHeight(font, fontSizeHeight);
+
 
     int i = 0;
     while (i < text.length) {
@@ -68,8 +76,8 @@ Clay_Dimensions CC_MeasureText(Clay_StringSlice text, Clay_TextElementConfig *co
         }
 
         int advance = 0, lsb = 0;
-        int glyph = stbtt_FindGlyphIndex(cc_fontInfo, codepoint);
-        stbtt_GetCodepointHMetrics(cc_fontInfo, glyph, &advance, &lsb);
+        int glyph = stbtt_FindGlyphIndex(font, codepoint);
+        stbtt_GetCodepointHMetrics(font, glyph, &advance, &lsb);
         width += advance * scale;
     }
 

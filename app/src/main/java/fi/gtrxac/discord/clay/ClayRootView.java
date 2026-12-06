@@ -15,14 +15,17 @@ import javax.microedition.khronos.opengles.GL10;
  * native code. Uses the default OpenGL ES 1.x context (fixed function), so
  * it works on GPUs from the earliest Android releases.
  *
+ * Any Clay-hosted screen uses this view; the screen contents are selected
+ * on the native side with ClayBridge.nativeSetActiveScreen.
+ *
  * This view is only created when the Clay UI setting is enabled on Android
  * 2.3 or newer; the library is loaded lazily along with this class.
  */
-public class ClayChatView extends GLSurfaceView implements GLSurfaceView.Renderer {
+public class ClayRootView extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** Re-initialize native state whenever a new GL surface is created. */
     private boolean needInit = true;
 
-    public ClayChatView(Context context) {
+    public ClayRootView(Context context) {
         super(context);
         setRenderer(this);
         setRenderMode(RENDERMODE_CONTINUOUSLY);
@@ -31,13 +34,19 @@ public class ClayChatView extends GLSurfaceView implements GLSurfaceView.Rendere
     /**
      * Fonts to try, in order of preference. The first loadable one wins.
      */
-    private static String[] probeFontPaths() {
-        String[] candidates = {
-            "/system/fonts/Roboto-Regular.ttf",
-            "/system/fonts/DroidSans.ttf",
-            "/system/fonts/DroidSansFallback.ttf",
-            "/system/fonts/NotoSans-Regular.ttf"
-        };
+    private static String[] probeFontPaths(boolean bold) {
+        String[] candidates = bold
+            ? new String[] {
+                "/system/fonts/Roboto-Bold.ttf",
+                "/system/fonts/DroidSans-Bold.ttf",
+                "/system/fonts/NotoSans-Bold.ttf"
+            }
+            : new String[] {
+                "/system/fonts/Roboto-Regular.ttf",
+                "/system/fonts/DroidSans.ttf",
+                "/system/fonts/DroidSansFallback.ttf",
+                "/system/fonts/NotoSans-Regular.ttf"
+            };
 
         Vector found = new Vector();
         for (int i = 0; i < candidates.length; i++) {
@@ -59,7 +68,8 @@ public class ClayChatView extends GLSurfaceView implements GLSurfaceView.Rendere
         if (needInit) {
             needInit = false;
             float density = getResources().getDisplayMetrics().density;
-            ClayBridge.nativeInit(width, height, density, probeFontPaths());
+            ClayBridge.nativeInit(width, height, density,
+                probeFontPaths(false), probeFontPaths(true));
         }
         else {
             ClayBridge.nativeResize(width, height);

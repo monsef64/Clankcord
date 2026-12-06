@@ -73,5 +73,14 @@
             android:name="fi.gtrxac.discord.QrLoginActivity"
             android:label="@string/action_qr_login"></activity>
 
+        <activity
+            android:name="fi.gtrxac.discord.ClaySettingsActivity"
+            android:label="@string/settings"></activity>
+
+        <activity
+            android:name="fi.gtrxac.discord.ClayProfileActivity"
+            android:label="@string/app_name"
+            android:windowSoftInputMode="stateAlwaysHidden"></activity>
+
     </application>
 </manifest>

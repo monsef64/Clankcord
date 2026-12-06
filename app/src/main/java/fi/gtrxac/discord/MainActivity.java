@@ -5,6 +5,7 @@ import android.app.TabActivity;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Menu;
@@ -16,6 +17,9 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.ListView;
+
+import fi.gtrxac.discord.clay.ClayBridge;
+import fi.gtrxac.discord.clay.ClayRootView;
 import android.widget.TabHost;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -49,15 +53,24 @@ public class MainActivity extends TabActivity implements GatewayListener {
     private final ArrayList<Integer> guildMentions = new ArrayList<>();
     private final ArrayList<Integer> dmChannelMentions = new ArrayList<>();
 
+    private boolean clayUi;
+    private ClayRootView clayView;
+
     public void onCreate(Bundle savedInstanceState) {
         final Context context = this;
 
         Settings.load(this);
         Theme.load(this);
 
+        clayUi = Settings.clayUi && Build.VERSION.SDK_INT >= 9;
         super.onCreate(savedInstanceState);
-        this.requestWindowFeature(Window.FEATURE_PROGRESS);
+        this.requestWindowFeature(clayUi ? Window.FEATURE_NO_TITLE
+            : Window.FEATURE_PROGRESS);
         setContentView(R.layout.activity_main);
+
+        if (clayUi && Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(0xFF1E1F22);
+        }
 
         final Account acc = Accounts.getActive();
 
@@ -79,6 +92,17 @@ public class MainActivity extends TabActivity implements GatewayListener {
         }
         catch (DiscordException e) {
             Log.e(TAG, "Failed to get account display title", e);
+        }
+
+        if (clayUi) {
+            // The native Clay UI renders the main menu; load all three lists
+            // up front instead of tab-gated.
+            setupClayUi();
+            loadGuilds(context, acc);
+            loadDmChannels(context, acc);
+            loadInbox(context, acc);
+            openNotificationChannel(getIntent());
+            return;
         }
 
         TabHost tabHost = getTabHost();
@@ -233,6 +257,14 @@ public class MainActivity extends TabActivity implements GatewayListener {
         super.onResume();
         GatewayThread.addListener(this);
 
+        if (clayUi) {
+            ClayBridge.setEventListener(this);
+            ClayBridge.nativeSetActiveScreen(ClayBridge.SCREEN_MAIN);
+            pushClaySnapshot();
+            if (clayView != null) clayView.onResume();
+            return;
+        }
+
         if (Theme.checkAppearanceChanged(this)) return;
 
         // Settings may have changed while the settings screen was open.
@@ -245,12 +277,22 @@ public class MainActivity extends TabActivity implements GatewayListener {
     @Override
     protected void onPause() {
         GatewayThread.removeListener(this);
+        if (clayUi && ClayBridge.isEventListener(this)) {
+            ClayBridge.setEventListener(null);
+        }
+        if (clayView != null) clayView.onPause();
         super.onPause();
     }
 
     private void refreshUnreadIndicators() {
         Account acc = Accounts.getActive();
         if (acc == null) return;
+
+        if (clayUi) {
+            updateUnreadLists();
+            pushClaySnapshot();
+            return;
+        }
 
         if (guildList != null && guildList.getAdapter() != null &&
             guildUnread.size() == guilds.size() && guildMentions.size() == guilds.size()) {
@@ -271,6 +313,172 @@ public class MainActivity extends TabActivity implements GatewayListener {
                 dmChannelMentions.set(i, acc.unreadManager.getMentionCount(dm.id));
             }
             ((IconArrayAdapter) dmChannelList.getAdapter()).notifyDataSetChanged();
+        }
+    }
+
+    /**
+     * Refresh the unread/mention state lists without touching any views
+     * (used by the Clay UI mode).
+     */
+    private void updateUnreadLists() {
+        Account acc = Accounts.getActive();
+        if (acc == null) return;
+
+        if (guildUnread.size() == guilds.size()) {
+            for (int i = 0; i < guilds.size(); i++) {
+                Guild guild = (Guild) guilds.elementAt(i);
+                guildUnread.set(i, Boolean.valueOf(acc.unreadManager.hasUnreads(guild)));
+                guildMentions.set(i, new Integer(acc.unreadManager.getMentionCount(guild)));
+            }
+        }
+
+        if (dmChannelUnread.size() == dmChannels.size()) {
+            for (int i = 0; i < dmChannels.size(); i++) {
+                DMChannel dm = (DMChannel) dmChannels.elementAt(i);
+                dmChannelUnread.set(i, Boolean.valueOf(acc.unreadManager.hasUnreads(dm)));
+                dmChannelMentions.set(i, new Integer(acc.unreadManager.getMentionCount(dm.id)));
+            }
+        }
+    }
+
+    /**
+     * Replace the TabHost content with the native Clay main menu.
+     */
+    private void setupClayUi() {
+        clayView = new ClayRootView(this);
+        setContentView(clayView);
+        ClayBridge.nativeSetActiveScreen(ClayBridge.SCREEN_MAIN);
+    }
+
+    /**
+     * Send the main menu lists (DMs, servers, inbox) to the native UI.
+     */
+    private void pushClaySnapshot() {
+        if (!clayUi) return;
+
+        Account acc = Accounts.getActive();
+        if (acc == null) return;
+
+        String accountTitle;
+        try {
+            accountTitle = acc.getDisplayTitle();
+        }
+        catch (DiscordException e) {
+            accountTitle = "Clankcord";
+        }
+
+        int dmCount = Math.min(dmChannels.size(), 64);
+        String[] dmTitles = new String[dmCount];
+        int[] dmUnread = new int[dmCount];
+        int[] dmMentions = new int[dmCount];
+        for (int i = 0; i < dmCount; i++) {
+            dmTitles[i] = ((DMChannel) dmChannels.elementAt(i)).getNameForList();
+            dmUnread[i] = dmChannelUnread.size() == dmChannels.size() &&
+                ((Boolean) dmChannelUnread.get(i)).booleanValue() ? 1 : 0;
+            dmMentions[i] = dmChannelMentions.size() == dmChannels.size()
+                ? ((Integer) dmChannelMentions.get(i)).intValue() : 0;
+        }
+
+        int guildCount = Math.min(guilds.size(), 64);
+        String[] guildTitles = new String[guildCount];
+        int[] guildUnread = new int[guildCount];
+        int[] guildMentionsArr = new int[guildCount];
+        for (int i = 0; i < guildCount; i++) {
+            guildTitles[i] = ((Guild) guilds.elementAt(i)).name;
+            guildUnread[i] = guildUnread.size() == guilds.size() &&
+                ((Boolean) guildUnread.get(i)).booleanValue() ? 1 : 0;
+            guildMentionsArr[i] = guildMentions.size() == guilds.size()
+                ? ((Integer) guildMentions.get(i)).intValue() : 0;
+        }
+
+        int inboxCount = Math.min(inbox.size(), 64);
+        String[] inboxTitles = new String[inboxCount];
+        String[] inboxSubtitles = new String[inboxCount];
+        int[] inboxMentionsArr = new int[inboxCount];
+        for (int i = 0; i < inboxCount; i++) {
+            Message m = (Message) inbox.elementAt(i);
+            inboxTitles[i] = m.author != null ? m.author.name : "?";
+            inboxSubtitles[i] = m.content != null ? m.content : "";
+        }
+
+        ClayBridge.nativeSetMainData(accountTitle,
+            dmCount, dmTitles, dmUnread, dmMentions,
+            guildCount, guildTitles, guildUnread, guildMentionsArr,
+            inboxCount, inboxTitles, inboxSubtitles, inboxMentionsArr);
+    }
+
+    /**
+     * Handle an interaction from the native Clay main menu.
+     */
+    public void onUiEvent(final int type, final int a, final int b, final String value) {
+        final Context context = this;
+        final Account acc = Accounts.getActive();
+
+        switch (type) {
+            case ClayBridge.EVENT_OPEN_GUILD: {
+                if (acc == null || a < 0 || a >= guilds.size()) return;
+                Guild guild = (Guild) guilds.elementAt(a);
+
+                Intent intent = new Intent(context, ChannelListActivity.class);
+                intent.putExtra("guildId", guild.id);
+                intent.putExtra("guildName", guild.name);
+                startActivity(intent);
+                break;
+            }
+            case ClayBridge.EVENT_OPEN_DM: {
+                if (acc == null || a < 0 || a >= dmChannels.size()) return;
+                DMChannel dm = (DMChannel) dmChannels.elementAt(a);
+
+                acc.unreadManager.markRead(dm);
+                Settings.save(context);
+                if (a < dmChannelUnread.size()) dmChannelUnread.set(a, Boolean.FALSE);
+                if (a < dmChannelMentions.size()) dmChannelMentions.set(a, new Integer(0));
+                pushClaySnapshot();
+
+                Intent intent = new Intent(context, ChatActivity.class);
+                intent.putExtra("channelId", dm.id);
+                intent.putExtra("channelName", dm.getNameForTitle());
+                startActivity(intent);
+                break;
+            }
+            case ClayBridge.EVENT_OPEN_INBOX_ITEM: {
+                if (acc == null || a < 0 || a >= inbox.size()) return;
+                Message message = (Message) inbox.elementAt(a);
+                Channel channel =
+                    acc.channelCache.getChannelByID(0, message.channelId);
+
+                if (channel == null) {
+                    android.widget.Toast.makeText(MainActivity.this,
+                        "This server is not cached", android.widget.Toast.LENGTH_SHORT)
+                        .show();
+                    return;
+                }
+
+                acc.unreadManager.markRead(channel.id, message.id);
+                Settings.save(context);
+
+                Intent intent = new Intent(context, ChatActivity.class);
+                intent.putExtra("guildId", acc.channelCache.getGuildIDByChannel(channel));
+                intent.putExtra("channelId", channel.id);
+                intent.putExtra("channelName", channel.getNameForTitle());
+                intent.putExtra("messageId", message.id);
+                startActivity(intent);
+                break;
+            }
+            case ClayBridge.EVENT_OPEN_CLASSIC_SETTINGS:
+                if (acc == null) return;
+                startActivity(new Intent(this, ClaySettingsActivity.class));
+                break;
+            case ClayBridge.EVENT_OPEN_CUSTOM_STATUS:
+                if (acc == null) return;
+                showCustomStatusDialog();
+                break;
+            case ClayBridge.EVENT_LOGOUT:
+                goToLoginScreen();
+                break;
+            case ClayBridge.EVENT_BACK:
+                // The main menu has no back action
+                break;
         }
     }
 
@@ -445,6 +653,7 @@ public class MainActivity extends TabActivity implements GatewayListener {
 
         showProgress(false);
         Settings.save(c);
+        if (clayUi) pushClaySnapshot();
     }
 
     public void dmChannelsCallback(Context c, Vector<DMChannel> dmChannels) {
@@ -476,6 +685,7 @@ public class MainActivity extends TabActivity implements GatewayListener {
         showProgress(false);
         Settings.save(c);
         dmChannelsLoaded = true;
+        if (clayUi) pushClaySnapshot();
     }
 
     public void inboxCallback(Context c, Vector<Message> inbox) {
@@ -500,6 +710,7 @@ public class MainActivity extends TabActivity implements GatewayListener {
 
         showProgress(false);
         inboxLoaded = true;
+        if (clayUi) pushClaySnapshot();
     }
 
     private void goToLoginScreen() {
