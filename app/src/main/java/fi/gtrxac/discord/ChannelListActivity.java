@@ -36,7 +36,8 @@ import fi.gtrxac.discord.clay.ClayRootView;
 /**
  * Shows a guild's channels grouped by category.
  */
-public class ChannelListActivity extends Activity implements GatewayListener {
+public class ChannelListActivity extends Activity
+    implements GatewayListener, ClayBridge.UiEventListener {
     private static final String TAG = "ChannelList";
 
     private Account account;
