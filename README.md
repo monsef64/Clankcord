@@ -41,6 +41,7 @@ Clankcord is a Discord client for legacy Android devices targeting versions unde
 * Gateway
 * Settings for theme, message count, etc.
 * Native Holo UI on Android 3.0 or higher
+* Experimental native C UI (rendered with the [Clay](https://github.com/nicbarker/clay) library over OpenGL ES 1.0; enable "Native (Clay) UI" in appearance settings, requires Android 2.3+)
 * Unread indicator
 * Ping indicator
 * Notifications
