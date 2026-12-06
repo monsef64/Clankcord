@@ -232,17 +232,16 @@ jobs:
                 echo "::error::${line:0:400}"
               done || true
 
-          # The tail of the streamed build output before the Gradle failure
-          # report holds the ndk-build/toolchain diagnostics.
-          if [ -f debug-build.log ] && grep -q "FAILURE: Build failed" debug-build.log; then
-            FAILLINE=$(grep -n "FAILURE: Build failed" debug-build.log | head -1 | cut -d: -f1)
-            START=$((FAILLINE - 80))
-            if [ "$START" -lt 1 ]; then START=1; fi
-            sed -n "${START},$((FAILLINE))p" debug-build.log \
-              | grep -vE "^[[:space:]]*(at |$)|org\.gradle|java\.|com\.sun|jdk\." \
-              | head -10 \
+          # The ndk-build toolchain prints its raw output directly after the
+          # externalNativeBuild task line and before the Gradle failure
+          # report. The tail of that region holds the real diagnostics.
+          NAVTASK=$(grep -n "> Task :app:externalNativeBuildDebug" debug-build.log | tail -1 | cut -d: -f1)
+          FAILLINE=$(grep -n "FAILURE: Build failed" debug-build.log | head -1 | cut -d: -f1)
+          if [ -n "$NAVTASK" ] && [ -n "$FAILLINE" ] && [ "$NAVTASK" -lt "$FAILLINE" ]; then
+            sed -n "$((NAVTASK + 1)),$((FAILLINE - 1))p" debug-build.log \
+              | tail -20 \
               | while IFS= read -r line; do
-                  echo "::error::ctx: ${line:0:300}"
+                  echo "::error::ndk: ${line:0:400}"
                 done || true
           fi
 
