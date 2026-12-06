@@ -108,7 +108,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
 JNIEXPORT void JNICALL
 Java_fi_gtrxac_discord_clay_ClayBridge_nativeInit(JNIEnv *env, jclass clazz,
     jint width, jint height, jfloat density, jobjectArray fontPaths) {
-    LOGI("nativeInit %dx%d density %.2f", width, height, density);
+    LOGI("nativeInit %dx%d density %d.%02d", width, height,
+        (int) density, (int) (density * 100) % 100);
 
     // Cache the bridge class and the uiEvent upcall method
     jclass bridgeClass = (*env)->FindClass(env, "fi/gtrxac/discord/clay/ClayBridge");
