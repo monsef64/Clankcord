@@ -403,7 +403,7 @@ public class MainActivity extends TabActivity
         }
 
         ClayBridge.nativeSetMainData(accountTitle,
-            dmCount, dmTitles, dmUnread, dmMentions,
+            dmCount, dmTitles, dmUnreadArr, dmMentionsArr,
             guildCount, guildTitles, guildUnreadArr, guildMentionsArr,
             inboxCount, inboxTitles, inboxSubtitles, inboxMentionsArr);
     }
