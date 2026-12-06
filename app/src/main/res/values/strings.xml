@@ -91,6 +91,8 @@
     <string name="show_images_summary">Show image attachments in messages</string>
     <string name="compact_mode">Compact mode</string>
     <string name="compact_mode_summary">Show messages on one line without user avatars</string>
+    <string name="clay_ui">Native (Clay) UI</string>
+    <string name="clay_ui_summary">Render the message list with the experimental native C UI. Requires Android 2.3+.</string>
     <string name="message_load_count">Messages per load</string>
     <string name="message_load_count_summary">%s messages</string>
     <string name="message_load_count_dialog">Enter a number between 1 and 100</string>

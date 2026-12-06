@@ -50,6 +50,29 @@ jobs:
           # 32-bit compat libraries needed by the old aapt tool
           sudo apt-get install -y lib32stdc++6 lib32z1 || true
 
+      # The native Clay UI is built with ndk-build. The project targets
+      # android-9, which requires NDK r14b: NDK r15 dropped support for API
+      # levels below 14.
+      - name: Cache NDK r14b
+        uses: actions/cache@v4
+        with:
+          path: ~/ndk/android-ndk-r14b
+          key: ndk-r14b-linux-x86_64
+
+      - name: Install NDK r14b
+        run: |
+          NDK_DIR="$HOME/ndk/android-ndk-r14b"
+          if [ ! -f "$NDK_DIR/source.properties" ]; then
+            curl -fsSL --retry 3 --retry-delay 20 --max-time 1200 \
+              -o /tmp/ndk.zip \
+              https://dl.google.com/android/repository/android-ndk-r14b-linux-x86_64.zip
+            mkdir -p "$HOME/ndk"
+            unzip -q /tmp/ndk.zip -d "$HOME/ndk"
+            rm -f /tmp/ndk.zip
+          fi
+          echo "ndk.dir=$HOME/ndk/android-ndk-r14b" >> local.properties
+          "$HOME/ndk/android-ndk-r14b/ndk-build" --version | head -2
+
       # Gradle 4.9 and the Android Gradle Plugin 3.0.1 require Java 8;
       # newer JDKs will fail.
       - name: Set up JDK 8 (for Gradle)

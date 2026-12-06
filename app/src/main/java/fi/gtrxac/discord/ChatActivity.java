@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.Log;
@@ -28,6 +29,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -49,12 +51,15 @@ import fi.gtrxac.discord.core.model.Message;
 import fi.gtrxac.discord.core.model.Permissions;
 import fi.gtrxac.discord.core.model.Reaction;
 import fi.gtrxac.discord.core.model.User;
+import fi.gtrxac.discord.clay.ClayBridge;
+import fi.gtrxac.discord.clay.ClayChatView;
 
 /**
  * Message view for a channel or DM: reading (with pagination), clustering,
  * and sending.
  */
-public class ChatActivity extends Activity implements GatewayListener {
+public class ChatActivity extends Activity
+    implements GatewayListener, ClayBridge.UiEventListener {
     private static final String TAG = "Chat";
 
     private static final int REQUEST_PICK_FILE = 1;
@@ -86,6 +91,8 @@ public class ChatActivity extends Activity implements GatewayListener {
     private boolean haveNewest = true;
     private boolean sending;
     private boolean atBottom = true;
+    private boolean clayUi;
+    private ClayChatView clayView;
     private long lastTypingSent;
     private long myPermissions = -1;
 
@@ -120,7 +127,16 @@ public class ChatActivity extends Activity implements GatewayListener {
         sendButton = (Button) findViewById(R.id.sendButton);
         typingIndicator = (TextView) findViewById(R.id.typingIndicator);
 
-        registerForContextMenu(messageList);
+        // The native Clay UI replaces the ListView on supported devices when
+        // enabled in settings; everything else (composer, sending, replies)
+        // keeps working as regular Android views.
+        clayUi = Settings.clayUi && Build.VERSION.SDK_INT >= 9;
+        if (clayUi) {
+            setupClayUi();
+        }
+        else {
+            registerForContextMenu(messageList);
+        }
 
         guildId = getIntent().getLongExtra("guildId", 0);
         channelId = getIntent().getLongExtra("channelId", 0);
@@ -250,7 +266,9 @@ public class ChatActivity extends Activity implements GatewayListener {
         account.unreadManager.clearMentions(channelId);
 
         // Settings may have changed while this activity was in the background.
-        if (adapter != null) adapter.notifyDataSetChanged();
+        refreshMessages();
+        if (clayUi) pushClaySnapshot();
+        if (clayView != null) clayView.onResume();
     }
 
     @Override
@@ -263,6 +281,8 @@ public class ChatActivity extends Activity implements GatewayListener {
             Settings.save(this);
         }
 
+        if (clayView != null) clayView.onPause();
+
         super.onPause();
     }
 
@@ -270,6 +290,7 @@ public class ChatActivity extends Activity implements GatewayListener {
     protected void onDestroy() {
         GatewayThread.removeListener(this);
         typingHandler.removeCallbacksAndMessages(null);
+        if (clayUi) ClayBridge.setEventListener(null);
         super.onDestroy();
     }
 
@@ -305,8 +326,7 @@ public class ChatActivity extends Activity implements GatewayListener {
 
                 boolean scrollToBottom = atBottom || messages.size() == 0;
                 messages.addElement(message);
-                cluster();
-                if (adapter != null) adapter.notifyDataSetChanged();
+                refreshMessages();
 
                 if (scrollToBottom) {
                     messageList.setSelection(messages.size() - 1);
@@ -338,8 +358,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                         message.content = newContent;
                     }
 
-                    cluster();
-                    if (adapter != null) adapter.notifyDataSetChanged();
+                    refreshMessages();
                     return;
                 }
             }
@@ -359,8 +378,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                     if (((Message) messages.elementAt(i)).id != messageId) continue;
 
                     messages.removeElementAt(i);
-                    cluster();
-                    if (adapter != null) adapter.notifyDataSetChanged();
+                    refreshMessages();
                     return;
                 }
             }
@@ -422,7 +440,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                     message.reactions = null;
                 }
 
-                if (adapter != null) adapter.notifyDataSetChanged();
+                refreshMessages();
             }
         });
     }
@@ -507,7 +525,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                         new GuildMember(member, guildRoles));
                 }
 
-                if (adapter != null) adapter.notifyDataSetChanged();
+                refreshMessages();
             }
         });
     }
@@ -675,8 +693,7 @@ public class ChatActivity extends Activity implements GatewayListener {
 
                                                 if (messages.contains(message)) {
                                                     messages.removeElement(message);
-                                                    cluster();
-                                                    adapter.notifyDataSetChanged();
+                                                    refreshMessages();
                                                 }
                                             }
                                         });
@@ -738,6 +755,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                                 messageList.setSelection(messages.size() - 1);
                             }
                             initialLoadDone = true;
+                            if (clayUi) pushClaySnapshot();
 
                             updateComposerState();
                         }
@@ -801,8 +819,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                                 for (int i = older.size() - 1; i >= 0; i--) {
                                     messages.insertElementAt(older.elementAt(i), 0);
                                 }
-                                cluster();
-                                adapter.notifyDataSetChanged();
+                                refreshMessages();
 
                                 // Keep the previously visible rows in place
                                 messageList.setSelectionFromTop(firstVisible + older.size() - 1,
@@ -970,8 +987,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                                 }
                                 if (!exists) messages.addElement(message);
                             }
-                            cluster();
-                            adapter.notifyDataSetChanged();
+                            refreshMessages();
                             // The previously visible rows stay in place
                         }
                     });
@@ -1079,8 +1095,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                             if (!exists) {
                                 messages.add(created);
                             }
-                            cluster();
-                            adapter.notifyDataSetChanged();
+                            refreshMessages();
                             messageList.setSelection(messages.size() - 1);
                             composer.setText("");
                         }
@@ -1208,8 +1223,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                             if (!exists) {
                                 messages.add(created);
                             }
-                            cluster();
-                            adapter.notifyDataSetChanged();
+                            refreshMessages();
                             messageList.setSelection(messages.size() - 1);
                             composer.setText("");
                         }
@@ -1268,8 +1282,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                                     break;
                                 }
                             }
-                            cluster();
-                            adapter.notifyDataSetChanged();
+                            refreshMessages();
                             messageList.setSelection(messages.size() - 1);
                             composer.setText("");
                         }
@@ -1339,6 +1352,137 @@ public class ChatActivity extends Activity implements GatewayListener {
             }
         });
         messageList.setAdapter(adapter);
+    }
+
+    /**
+     * Replace the ListView with the native Clay-rendered message list. The
+     * composer, reply panel and typing indicator remain regular views.
+     */
+    private void setupClayUi() {
+        messageList.setVisibility(View.GONE);
+
+        clayView = new ClayChatView(this);
+        ViewGroup listParent = (ViewGroup) messageList.getParent();
+        listParent.addView(clayView, listParent.indexOfChild(messageList),
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
+
+        ClayBridge.setEventListener(this);
+        ClayBridge.nativeSetChannelName(channelName != null ? channelName : "");
+    }
+
+    /**
+     * Send the current message list to the native Clay UI. If the list is
+     * longer than the native snapshot capacity, only the newest messages are
+     * sent; the Clay event indices are translated back with getClayMessage().
+     */
+    private void pushClaySnapshot() {
+        if (!clayUi || messages == null) return;
+
+        int count = Math.min(messages.size(), ClayBridge.MAX_MESSAGES);
+        int first = messages.size() - count;
+
+        String[] authors = new String[count];
+        String[] times = new String[count];
+        String[] contents = new String[count];
+        String[] reactions = new String[count];
+        int[] mentions = new int[count];
+        int[] firstInCluster = new int[count];
+
+        long myUserId = getMyUserId();
+
+        for (int i = 0; i < count; i++) {
+            Message message = (Message) messages.elementAt(first + i);
+            authors[i] = message.author != null ? message.author.name : "?";
+            times[i] = message.getTimestamp(Settings.use12hTime);
+            contents[i] = message.content != null ? message.content : "";
+            firstInCluster[i] = message.showAuthor ? 1 : 0;
+
+            if ((message.mentions != null &&
+                    message.mentions.containsKey(Long.toString(myUserId))) ||
+                message.mentionEveryone) {
+                mentions[i] = 1;
+            }
+
+            if (message.reactions != null) {
+                StringBuilder chips = new StringBuilder();
+                for (int r = 0; r < message.reactions.size(); r++) {
+                    Reaction reaction = (Reaction) message.reactions.elementAt(r);
+                    if (r > 0) chips.append('|');
+                    chips.append(reaction.getFallbackName());
+                    chips.append(':');
+                    chips.append(reaction.count);
+                    chips.append(':');
+                    chips.append(reaction.me ? 1 : 0);
+                }
+                reactions[i] = chips.toString();
+            }
+            else {
+                reactions[i] = "";
+            }
+        }
+
+        ClayBridge.nativeSetMessages(count, authors, times, contents, reactions,
+            mentions, firstInCluster);
+    }
+
+    /**
+     * Translate a Clay UI message index back into the full message list.
+     */
+    private Message getClayMessage(int index) {
+        int count = Math.min(messages.size(), ClayBridge.MAX_MESSAGES);
+        int realIndex = messages.size() - count + index;
+        if (index < 0 || realIndex < 0 || realIndex >= messages.size()) return null;
+        return (Message) messages.elementAt(realIndex);
+    }
+
+    /**
+     * Recompute message clusters, refresh the list UI, and push a snapshot
+     * to the native Clay UI when it is in use.
+     */
+    private void refreshMessages() {
+        cluster();
+        if (adapter != null) adapter.notifyDataSetChanged();
+        if (clayUi) pushClaySnapshot();
+    }
+
+    /**
+     * Handle an interaction from the native Clay UI.
+     */
+    public void onUiEvent(final int type, final int a, final int b, final String value) {
+        // ClayBridge always dispatches events on the UI thread
+        switch (type) {
+            case ClayBridge.EVENT_BACK:
+                finish();
+                break;
+            case ClayBridge.EVENT_OPEN_PROFILE: {
+                Message message = getClayMessage(a);
+                if (message != null && message.author != null) {
+                    ProfileDialog.show(this, account, guildId, guildRoles, message.author);
+                }
+                break;
+            }
+            case ClayBridge.EVENT_TOGGLE_REACTION: {
+                Message message = getClayMessage(a);
+                if (message != null && message.reactions != null &&
+                    b >= 0 && b < message.reactions.size()) {
+                    Reaction reaction = (Reaction) message.reactions.elementAt(b);
+                    if (reaction.me) {
+                        removeReaction(message, reaction);
+                    }
+                    else {
+                        addReaction(message, reaction);
+                    }
+                }
+                break;
+            }
+            case ClayBridge.EVENT_LOAD_OLDER:
+                if (initialLoadDone && !loadingOlder && !noMoreOlder &&
+                    messages.size() > 0) {
+                    loadOlderMessages();
+                }
+                break;
+        }
     }
 
     /**
@@ -1458,7 +1602,7 @@ public class ChatActivity extends Activity implements GatewayListener {
             }
         }
 
-        if (adapter != null) adapter.notifyDataSetChanged();
+        refreshMessages();
     }
 
     /**
@@ -1583,7 +1727,7 @@ public class ChatActivity extends Activity implements GatewayListener {
                     runOnUiThread(new Runnable() {
                         public void run() {
                             if (isFinishing()) return;
-                            if (adapter != null) adapter.notifyDataSetChanged();
+                            refreshMessages();
                         }
                     });
                 }

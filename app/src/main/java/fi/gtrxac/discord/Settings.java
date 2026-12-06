@@ -45,6 +45,7 @@ public class Settings {
     public static boolean notifyDirectMessages = true;
     public static boolean notificationSound = true;
     public static boolean notificationVibrate = false;
+    public static boolean clayUi = false;
 
     /**
      * Device vendor ID used in Discord X-Super-Properties header (persistent random UUID for each
@@ -98,6 +99,7 @@ public class Settings {
         notifyDirectMessages = settings.getBoolean("notifyDirectMessages", true);
         notificationSound = settings.getBoolean("notificationSound", true);
         notificationVibrate = settings.getBoolean("notificationVibrate", false);
+        clayUi = settings.getBoolean("clayUi", false);
 
         Log.d(TAG, "Settings loaded (" + Accounts.list.size() + " accounts, active " +
             Accounts.getActiveIndex() + ")");
@@ -138,6 +140,7 @@ public class Settings {
         editor.putBoolean("notifyDirectMessages", notifyDirectMessages);
         editor.putBoolean("notificationSound", notificationSound);
         editor.putBoolean("notificationVibrate", notificationVibrate);
+        editor.putBoolean("clayUi", clayUi);
 
         boolean saved = editor.commit();
         Log.d(TAG, "Settings saved (" + numAccounts + " accounts, active " +

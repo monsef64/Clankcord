@@ -7,8 +7,17 @@ android {
         applicationId "fi.gtrxac.discord"
         minSdkVersion 1
         targetSdkVersion 26
-        versionCode 3
-        versionName "1.2"
+        versionCode 4
+        versionName "1.3"
+    }
+
+    // Native Clay UI (C, built by ndk-build). Requires an installed NDK
+    // (r14b or newer r14-era; the android-9 target needs NDK r14 because
+    // NDK r15 dropped support for API levels below 14).
+    externalNativeBuild {
+        ndkBuild {
+            path 'src/main/jni/Android.mk'
+        }
     }
 
     signingConfigs {

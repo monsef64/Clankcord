@@ -27,3 +27,7 @@
   **[] $VALUES;
   public *;
 }
+
+# Native Clay UI bridge: JNI entry points are linked by name from C code, so
+# the bridge classes and their native methods must not be renamed or removed.
+-keep class fi.gtrxac.discord.clay.** { *; }

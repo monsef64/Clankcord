@@ -56,6 +56,12 @@
 
         <CheckBoxPreference
             android:defaultValue="false"
+            android:key="clayUi"
+            android:summary="@string/clay_ui_summary"
+            android:title="@string/clay_ui" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
             android:key="compactMode"
             android:summary="@string/compact_mode_summary"
             android:title="@string/compact_mode" />
