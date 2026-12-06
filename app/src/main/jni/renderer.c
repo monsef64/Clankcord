@@ -56,8 +56,7 @@ float cc_density = 1.0f;
 static void *arenaMemory = NULL;
 static int clayInitialized = 0;
 
-const stbtt_fontinfo *cc_fontInfo[2] = {NULL, NULL};
-float cc_fontScale[2] = {1.0f, 1.0f};
+// cc_fontInfo / cc_fontScale are defined in clay_impl.c (see common.h)
 
 static CC_Image images[CC_MAX_IMAGES];
 static pthread_mutex_t imageLock = PTHREAD_MUTEX_INITIALIZER;
