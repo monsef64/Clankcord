@@ -9,8 +9,13 @@ Clankcord is a Discord client for legacy Android devices targeting versions unde
 
 ### <div style="text-align: center;">[Download latest release](https://github.com/monsef64/Clankcord/releases/latest)</div>
 ### <div style="text-align: center;">Signed CI builds are also available as workflow artifacts on every commit.</div>
+## Screenshots
 
-![](/img/screenshots.png)
+| Chat | Server channels |
+|---|---|
+| ![Chat screen with reactions and replies](/img/mockup_chat.png) | ![Channel list with unread badges](/img/mockup_channels.png) |
+| **User profile** | **Main menu** |
+| ![User profile dialog](/img/mockup_profile.png) | ![Main menu with servers, DMs and inbox](/img/mockup_main.png) |
 
 ## Status
 ### Working
