@@ -11,6 +11,7 @@
 #include <GLES/gl.h>
 #include <android/log.h>
 #include <malloc.h>
+#include <stdio.h>
 #include <string.h>
 
 #define ATLAS_WIDTH 1024
