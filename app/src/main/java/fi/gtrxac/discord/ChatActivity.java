@@ -52,7 +52,9 @@ import fi.gtrxac.discord.core.model.Permissions;
 import fi.gtrxac.discord.core.model.Reaction;
 import fi.gtrxac.discord.core.model.User;
 import fi.gtrxac.discord.clay.ClayBridge;
-import fi.gtrxac.discord.clay.ClayChatView;
+import fi.gtrxac.discord.clay.ClayRootView;
+
+import java.util.Hashtable;
 
 /**
  * Message view for a channel or DM: reading (with pagination), clustering,
@@ -92,7 +94,11 @@ public class ChatActivity extends Activity
     private boolean sending;
     private boolean atBottom = true;
     private boolean clayUi;
-    private ClayChatView clayView;
+    private ClayRootView clayView;
+    private final Hashtable clayAuthorIds = new Hashtable();
+    private final Vector clayAuthorNames = new Vector();
+    private final Vector clayAuthorUrls = new Vector();
+    private final Vector clayAvatarDone = new Vector();
     private long lastTypingSent;
     private long myPermissions = -1;
 
@@ -101,9 +107,15 @@ public class ChatActivity extends Activity
 
     public void onCreate(Bundle savedInstanceState) {
         Theme.load(this);
+        clayUi = Settings.clayUi && Build.VERSION.SDK_INT >= 9;
         super.onCreate(savedInstanceState);
-        this.requestWindowFeature(Window.FEATURE_PROGRESS);
+        this.requestWindowFeature(clayUi ? Window.FEATURE_NO_TITLE
+            : Window.FEATURE_PROGRESS);
         setContentView(R.layout.activity_chat);
+
+        if (clayUi && Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(0xFF1E1F22);
+        }
 
         account = Accounts.getActive();
 
@@ -130,9 +142,9 @@ public class ChatActivity extends Activity
         // The native Clay UI replaces the ListView on supported devices when
         // enabled in settings; everything else (composer, sending, replies)
         // keeps working as regular Android views.
-        clayUi = Settings.clayUi && Build.VERSION.SDK_INT >= 9;
         if (clayUi) {
             setupClayUi();
+            restyleComposer();
         }
         else {
             registerForContextMenu(messageList);
@@ -281,6 +293,9 @@ public class ChatActivity extends Activity
             Settings.save(this);
         }
 
+        if (clayUi && ClayBridge.isEventListener(this)) {
+            ClayBridge.setEventListener(null);
+        }
         if (clayView != null) clayView.onPause();
 
         super.onPause();
@@ -290,7 +305,6 @@ public class ChatActivity extends Activity
     protected void onDestroy() {
         GatewayThread.removeListener(this);
         typingHandler.removeCallbacksAndMessages(null);
-        if (clayUi) ClayBridge.setEventListener(null);
         super.onDestroy();
     }
 
@@ -1361,7 +1375,7 @@ public class ChatActivity extends Activity
     private void setupClayUi() {
         messageList.setVisibility(View.GONE);
 
-        clayView = new ClayChatView(this);
+        clayView = new ClayRootView(this);
         ViewGroup listParent = (ViewGroup) messageList.getParent();
         listParent.addView(clayView, listParent.indexOfChild(messageList),
             new LinearLayout.LayoutParams(
@@ -1369,6 +1383,31 @@ public class ChatActivity extends Activity
 
         ClayBridge.setEventListener(this);
         ClayBridge.nativeSetChannelName(channelName != null ? channelName : "");
+    }
+
+    /**
+     * Restyle the composer area to match the dark Clay theme: rounded dark
+     * input field, blurple send button. Purely cosmetic; done in code so the
+     * classic theme stays untouched for the Java UI.
+     */
+    private void restyleComposer() {
+        int dp = (int) (getResources().getDisplayMetrics().density + 0.5f);
+
+        android.graphics.drawable.GradientDrawable inputBg =
+            new android.graphics.drawable.GradientDrawable();
+        inputBg.setColor(0xFF3A3C42);
+        inputBg.setCornerRadius(18 * dp);
+        composer.setBackgroundDrawable(inputBg);
+        composer.setTextColor(0xFFDBDEE1);
+        composer.setHintTextColor(0xFF949BA4);
+        composer.setPadding(12 * dp, 8 * dp, 12 * dp, 8 * dp);
+
+        replyPanel.setBackgroundColor(0xFF1E1F22);
+        typingIndicator.setTextColor(0xFF949BA4);
+        sendButton.setTextColor(0xFF5865F2);
+        sendButton.setBackgroundColor(0x00000000);
+        pingToggle.setTextColor(0xFF949BA4);
+        cancelReply.setColorFilter(0xFF949BA4);
     }
 
     /**
@@ -1382,21 +1421,22 @@ public class ChatActivity extends Activity
         int count = Math.min(messages.size(), ClayBridge.MAX_MESSAGES);
         int first = messages.size() - count;
 
-        String[] authors = new String[count];
+        String[] authorNames = new String[count];
         String[] times = new String[count];
         String[] contents = new String[count];
         String[] reactions = new String[count];
         int[] mentions = new int[count];
         int[] firstInCluster = new int[count];
+        int[] authorIndexes = new int[count];
 
         long myUserId = getMyUserId();
 
         for (int i = 0; i < count; i++) {
             Message message = (Message) messages.elementAt(first + i);
-            authors[i] = message.author != null ? message.author.name : "?";
             times[i] = message.getTimestamp(Settings.use12hTime);
             contents[i] = message.content != null ? message.content : "";
             firstInCluster[i] = message.showAuthor ? 1 : 0;
+            authorIndexes[i] = registerClayAuthor(message.author);
 
             if ((message.mentions != null &&
                     message.mentions.containsKey(Long.toString(myUserId))) ||
@@ -1422,8 +1462,74 @@ public class ChatActivity extends Activity
             }
         }
 
-        ClayBridge.nativeSetMessages(count, authors, times, contents, reactions,
-            mentions, firstInCluster);
+        String[] registryNames = new String[clayAuthorNames.size()];
+        clayAuthorNames.copyInto(registryNames);
+
+        ClayBridge.nativeSetAuthors(registryNames.length, registryNames);
+        ClayBridge.nativeSetMessages(count, registryNames, times, contents,
+            reactions, mentions, firstInCluster, authorIndexes);
+    }
+
+    /**
+     * Map a message author to a stable author registry index for the Clay
+     * UI, and start an avatar download for a newly seen author.
+     */
+    private int registerClayAuthor(User author) {
+        String name = author != null && author.name != null ? author.name : "?";
+
+        Integer existing = (Integer) clayAuthorIds.get(name);
+        if (existing != null) return existing.intValue();
+
+        int id = clayAuthorNames.size();
+        if (id >= 64) {
+            // Registry full: reuse the last slot
+            return 63;
+        }
+
+        clayAuthorIds.put(name, new Integer(id));
+        clayAuthorNames.addElement(name);
+        clayAuthorUrls.addElement(author != null
+            ? author.getAvatarUrl(account.getCdnUrl(), 128) : null);
+
+        String[] names = new String[clayAuthorNames.size()];
+        clayAuthorNames.copyInto(names);
+        ClayBridge.nativeSetAuthors(names.length, names);
+
+        downloadClayAvatar(id);
+        return id;
+    }
+
+    /**
+     * Download an author's avatar and hand the encoded bytes to the native
+     * image registry. Runs on a worker thread; failures are silently
+     * ignored (the UI falls back to a colored initial).
+     */
+    private void downloadClayAvatar(final int id) {
+        final String url = (String) clayAuthorUrls.elementAt(id);
+        if (url == null || clayAvatarDone.contains(new Integer(id))) return;
+        clayAvatarDone.addElement(new Integer(id));
+
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    fi.gtrxac.bluewap.http.HTTP request =
+                        fi.gtrxac.bluewap.http.HTTP.createRequest(url);
+                    final byte[] bytes = request.getResponseBytes();
+
+                    if (bytes != null && bytes.length > 0) {
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                ClayBridge.nativeSetImageBytes(id, bytes);
+                            }
+                        });
+                    }
+                }
+                catch (Exception e) {
+                    Log.w(TAG, "Avatar download failed for author slot " + id, e);
+                }
+            }
+        }.start();
     }
 
     /**

@@ -55,7 +55,7 @@
             android:title="@string/text_formatting" />
 
         <CheckBoxPreference
-            android:defaultValue="false"
+            android:defaultValue="true"
             android:key="clayUi"
             android:summary="@string/clay_ui_summary"
             android:title="@string/clay_ui" />

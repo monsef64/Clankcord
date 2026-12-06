@@ -2,6 +2,8 @@ package fi.gtrxac.discord;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Build;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -40,6 +42,17 @@ public class ProfileDialog {
      */
     public static void show(final Context context, final Account account, final long guildId,
         final Vector guildRoles, final User user) {
+
+        // The Clay UI shows profiles as a native screen instead of a dialog
+        if (Settings.clayUi && Build.VERSION.SDK_INT >= 9 &&
+            context instanceof Activity) {
+            Intent intent = new Intent(context, ClayProfileActivity.class);
+            intent.putExtra("userId", user.id);
+            intent.putExtra("guildId", guildId);
+            intent.putExtra("name", user.name);
+            context.startActivity(intent);
+            return;
+        }
 
         final Activity activity = (context instanceof Activity) ? (Activity) context : null;
 

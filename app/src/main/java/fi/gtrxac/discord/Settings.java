@@ -45,7 +45,7 @@ public class Settings {
     public static boolean notifyDirectMessages = true;
     public static boolean notificationSound = true;
     public static boolean notificationVibrate = false;
-    public static boolean clayUi = false;
+    public static boolean clayUi = true;
 
     /**
      * Device vendor ID used in Discord X-Super-Properties header (persistent random UUID for each

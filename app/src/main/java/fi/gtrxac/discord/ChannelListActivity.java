@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.ContextMenu;
@@ -29,6 +30,8 @@ import fi.gtrxac.discord.core.model.Channel;
 import fi.gtrxac.discord.core.model.ChannelCategory;
 import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.GuildMember;
+import fi.gtrxac.discord.clay.ClayBridge;
+import fi.gtrxac.discord.clay.ClayRootView;
 
 /**
  * Shows a guild's channels grouped by category.
@@ -41,12 +44,20 @@ public class ChannelListActivity extends Activity implements GatewayListener {
     private Vector categories;
     private Vector rows;
     private ListView channelList;
+    private boolean clayUi;
+    private ClayRootView clayView;
 
     public void onCreate(Bundle savedInstanceState) {
         Theme.load(this);
+        clayUi = Settings.clayUi && Build.VERSION.SDK_INT >= 9;
         super.onCreate(savedInstanceState);
-        this.requestWindowFeature(Window.FEATURE_PROGRESS);
+        this.requestWindowFeature(clayUi ? Window.FEATURE_NO_TITLE
+            : Window.FEATURE_PROGRESS);
         setContentView(R.layout.activity_channel_list);
+
+        if (clayUi && Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(0xFF2B2D31);
+        }
 
         account = Accounts.getActive();
 
@@ -63,6 +74,12 @@ public class ChannelListActivity extends Activity implements GatewayListener {
 
         channelList = (ListView) findViewById(R.id.channelList);
         rows = new Vector();
+
+        if (clayUi) {
+            setupClayUi();
+            loadChannels(guildId, false);
+            return;
+        }
 
         channelList.setAdapter(new ChannelListAdapter(this));
         registerForContextMenu(channelList);
@@ -149,6 +166,93 @@ public class ChannelListActivity extends Activity implements GatewayListener {
                 return true;
             default:
                 return super.onContextItemSelected(item);
+        }
+    }
+
+    /**
+     * Replace the ListView with the native Clay channel list.
+     */
+    private void setupClayUi() {
+        clayView = new ClayRootView(this);
+        setContentView(clayView);
+        ClayBridge.nativeSetActiveScreen(ClayBridge.SCREEN_CHANNELS);
+        pushClaySnapshot();
+    }
+
+    /**
+     * Send the channel rows to the native UI.
+     */
+    private void pushClaySnapshot() {
+        if (!clayUi || rows == null) return;
+
+        String guildName = getTitle() != null ? getTitle().toString() : "";
+
+        int count = Math.min(rows.size(), 160);
+        String[] titles = new String[count];
+        int[] categories = new int[count];
+        int[] unread = new int[count];
+        int[] mentions = new int[count];
+
+        for (int i = 0; i < count; i++) {
+            Row row = (Row) rows.elementAt(i);
+            titles[i] = row.name != null ? row.name : "";
+            if (row.category) {
+                categories[i] = 1;
+            }
+            else {
+                categories[i] = 0;
+                unread[i] = row.unread ? 1 : 0;
+                mentions[i] = row.mentions;
+            }
+        }
+
+        ClayBridge.nativeSetChannelData(guildName, count, titles, categories,
+            unread, mentions);
+    }
+
+    /**
+     * Handle an interaction from the native Clay channel list.
+     */
+    public void onUiEvent(final int type, final int a, final int b, final String value) {
+        switch (type) {
+            case ClayBridge.EVENT_BACK:
+                finish();
+                break;
+            case ClayBridge.EVENT_OPEN_CHANNEL: {
+                if (a < 0 || a >= rows.size()) return;
+                Row row = (Row) rows.elementAt(a);
+                if (row.category || row.channel == null) return;
+
+                Channel channel = row.channel;
+
+                // Forum and media channels contain posts (threads) instead
+                // of messages
+                if (channel.isForum()) {
+                    openThreadList(channel);
+                    return;
+                }
+
+                if (!channel.isMessageable()) {
+                    Toast.makeText(ChannelListActivity.this,
+                        "This channel type is not supported yet",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                account.unreadManager.markRead(channel);
+                Settings.save(ChannelListActivity.this);
+                row.unread = false;
+                row.mentions = 0;
+                pushClaySnapshot();
+
+                Intent intent = new Intent(ChannelListActivity.this,
+                    ChatActivity.class);
+                intent.putExtra("guildId", guildId);
+                intent.putExtra("channelId", channel.id);
+                intent.putExtra("channelName", channel.getNameForTitle());
+                startActivity(intent);
+                break;
+            }
         }
     }
 
@@ -291,19 +395,33 @@ public class ChannelListActivity extends Activity implements GatewayListener {
             }
         }
 
-        ((ChannelListAdapter) channelList.getAdapter()).notifyDataSetChanged();
+        if (clayUi) pushClaySnapshot();
+        else ((ChannelListAdapter) channelList.getAdapter()).notifyDataSetChanged();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         GatewayThread.addListener(this);
+
+        if (clayUi) {
+            ClayBridge.setEventListener(this);
+            ClayBridge.nativeSetActiveScreen(ClayBridge.SCREEN_CHANNELS);
+            pushClaySnapshot();
+            if (clayView != null) clayView.onResume();
+            return;
+        }
+
         refreshUnreadIndicators();
     }
 
     @Override
     protected void onPause() {
         GatewayThread.removeListener(this);
+        if (clayUi && ClayBridge.isEventListener(this)) {
+            ClayBridge.setEventListener(null);
+        }
+        if (clayView != null) clayView.onPause();
         super.onPause();
     }
 
@@ -316,6 +434,11 @@ public class ChannelListActivity extends Activity implements GatewayListener {
 
             row.unread = account.unreadManager.hasUnreads(row.channel);
             row.mentions = account.unreadManager.getMentionCount(row.channel.id);
+        }
+
+        if (clayUi) {
+            pushClaySnapshot();
+            return;
         }
 
         if (channelList != null && channelList.getAdapter() != null) {
