@@ -222,10 +222,22 @@ jobs:
       - name: Report build errors
         if: failure()
         run: |
+          # Native (ndk-build) errors stream before the Gradle failure block;
+          # dump the tail of that region first, it contains the real compiler
+          # or toolchain diagnostics.
+          if [ -f debug-build.log ] && grep -q "FAILURE: Build failed" debug-build.log; then
+            FAILLINE=$(grep -n "FAILURE: Build failed" debug-build.log | head -1 | cut -d: -f1)
+            START=$((FAILLINE - 120))
+            if [ "$START" -lt 1 ]; then START=1; fi
+            sed -n "${START},$((FAILLINE))p" debug-build.log \
+              | while IFS= read -r line; do
+                  echo "::error::native: ${line:0:300}"
+                done | head -30
+          fi
           for f in debug-build.log release-build.log; do
             if [ -f "$f" ]; then
-              grep -nE "FAILURE: |What went wrong|Caused by: |error: |Error:|Could not (GET|HEAD|POST|resolve|find)|Unsupported class|license agreement|Execution failed for task" "$f" \
-                | head -40 \
+              grep -nE "FAILURE: |What went wrong|Caused by: |error: |Error:|Could not (GET|HEAD|POST|resolve|find)|Unsupported class|license agreement|Execution failed for task|make: |Android NDK: |undefined reference|No such file|No rule" "$f" \
+                | head -15 \
                 | while IFS= read -r line; do
                     echo "::error::${f}: ${line:0:500}"
                   done
