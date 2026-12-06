@@ -33,7 +33,8 @@ import fi.gtrxac.discord.core.model.DMChannel;
 import fi.gtrxac.discord.core.model.Guild;
 import fi.gtrxac.discord.core.model.Message;
 
-public class MainActivity extends TabActivity implements GatewayListener {
+public class MainActivity extends TabActivity
+    implements GatewayListener, ClayBridge.UiEventListener {
     private static final String TAG = "MainActivity";
     private static final int TAB_GUILDS = 0;
     private static final int TAB_DMS = 1;
@@ -369,23 +370,23 @@ public class MainActivity extends TabActivity implements GatewayListener {
 
         int dmCount = Math.min(dmChannels.size(), 64);
         String[] dmTitles = new String[dmCount];
-        int[] dmUnread = new int[dmCount];
-        int[] dmMentions = new int[dmCount];
+        int[] dmUnreadArr = new int[dmCount];
+        int[] dmMentionsArr = new int[dmCount];
         for (int i = 0; i < dmCount; i++) {
             dmTitles[i] = ((DMChannel) dmChannels.elementAt(i)).getNameForList();
-            dmUnread[i] = dmChannelUnread.size() == dmChannels.size() &&
+            dmUnreadArr[i] = dmChannelUnread.size() == dmChannels.size() &&
                 ((Boolean) dmChannelUnread.get(i)).booleanValue() ? 1 : 0;
-            dmMentions[i] = dmChannelMentions.size() == dmChannels.size()
+            dmMentionsArr[i] = dmChannelMentions.size() == dmChannels.size()
                 ? ((Integer) dmChannelMentions.get(i)).intValue() : 0;
         }
 
         int guildCount = Math.min(guilds.size(), 64);
         String[] guildTitles = new String[guildCount];
-        int[] guildUnread = new int[guildCount];
+        int[] guildUnreadArr = new int[guildCount];
         int[] guildMentionsArr = new int[guildCount];
         for (int i = 0; i < guildCount; i++) {
             guildTitles[i] = ((Guild) guilds.elementAt(i)).name;
-            guildUnread[i] = guildUnread.size() == guilds.size() &&
+            guildUnreadArr[i] = guildUnread.size() == guilds.size() &&
                 ((Boolean) guildUnread.get(i)).booleanValue() ? 1 : 0;
             guildMentionsArr[i] = guildMentions.size() == guilds.size()
                 ? ((Integer) guildMentions.get(i)).intValue() : 0;
@@ -403,7 +404,7 @@ public class MainActivity extends TabActivity implements GatewayListener {
 
         ClayBridge.nativeSetMainData(accountTitle,
             dmCount, dmTitles, dmUnread, dmMentions,
-            guildCount, guildTitles, guildUnread, guildMentionsArr,
+            guildCount, guildTitles, guildUnreadArr, guildMentionsArr,
             inboxCount, inboxTitles, inboxSubtitles, inboxMentionsArr);
     }
 
