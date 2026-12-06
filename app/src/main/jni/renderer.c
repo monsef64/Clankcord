@@ -170,7 +170,7 @@ void CC_InitRenderer(int width, int height, float densityValue,
     size_t arenaSize = Clay_MinMemorySize();
     arenaMemory = malloc(arenaSize);
     if (arenaMemory == NULL) {
-        LOGE("Failed to allocate Clay arena of %zu bytes", arenaSize);
+        LOGE("Failed to allocate Clay arena of %lu bytes", (unsigned long) arenaSize);
         return;
     }
 
@@ -185,7 +185,10 @@ void CC_InitRenderer(int width, int height, float densityValue,
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glClearColor(0.066f, 0.066f, 0.066f, 1.0f);
 
-    LOGI("Renderer initialized (%dx%d, density %.1f)", width, height, density);
+    // Integer-only formatting: bionic's printf on very old Android versions
+    // lacks float and %z support (this only affects log text)
+    LOGI("Renderer initialized (%dx%d, density %d.%02d)", width, height,
+        (int) density, (int) (density * 100) % 100);
 }
 
 void CC_ResizeRenderer(int width, int height) {
