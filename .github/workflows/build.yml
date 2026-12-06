@@ -131,14 +131,17 @@ jobs:
       # The legacy aapt tool processes the ~3700 bundled Twemoji PNGs and
       # other resources on every run, which takes most of the build time.
       # Caching Gradle's task outputs makes Gradle skip up-to-date tasks.
+      # NOTE: the v2 key prefix intentionally does not match older caches:
+      # a failed native (ndk-build) run leaves partial state in app/build,
+      # and restoring it can break AGP's native build configuration.
       - name: Cache build outputs
         uses: actions/cache@v4
         with:
           path: |
             app/build
             build
-          key: build-outputs-${{ runner.os }}-${{ hashFiles('app/src/main/**', '**/*.gradle', 'app/proguard-rules.pro', 'app/twemoji.gradle') }}
-          restore-keys: build-outputs-${{ runner.os }}-
+          key: build-outputs-v2-${{ runner.os }}-${{ hashFiles('app/src/main/**', '**/*.gradle', 'app/proguard-rules.pro', 'app/twemoji.gradle') }}
+          restore-keys: build-outputs-v2-${{ runner.os }}-
 
       # Sign the release APK. By default, the repository's own signing key
       # (.github/keystore.b64) is used, so every build is signed with the
@@ -219,30 +222,29 @@ jobs:
 
       # The Gradle error summary is surfaced as check-run annotations, so it
       # is visible from the API and the Actions UI without downloading logs.
+      # Manual annotations are capped low because GitHub allows at most 50
+      # annotations per check run (auto-generated step annotations count too).
       - name: Report build errors
         if: failure()
         run: |
-          # Native (ndk-build) errors stream before the Gradle failure block;
-          # dump the tail of that region first, it contains the real compiler
-          # or toolchain diagnostics.
+          grep -m 6 -nE "A problem occurred|Caused by:|What went wrong|error: " debug-build.log \
+            | while IFS= read -r line; do
+                echo "::error::${line:0:400}"
+              done || true
+
+          # The tail of the streamed build output before the Gradle failure
+          # report holds the ndk-build/toolchain diagnostics.
           if [ -f debug-build.log ] && grep -q "FAILURE: Build failed" debug-build.log; then
             FAILLINE=$(grep -n "FAILURE: Build failed" debug-build.log | head -1 | cut -d: -f1)
-            START=$((FAILLINE - 120))
+            START=$((FAILLINE - 80))
             if [ "$START" -lt 1 ]; then START=1; fi
             sed -n "${START},$((FAILLINE))p" debug-build.log \
+              | grep -vE "^[[:space:]]*(at |$)|org\.gradle|java\.|com\.sun|jdk\." \
+              | head -10 \
               | while IFS= read -r line; do
-                  echo "::error::native: ${line:0:300}"
-                done | head -30
+                  echo "::error::ctx: ${line:0:300}"
+                done || true
           fi
-          for f in debug-build.log release-build.log; do
-            if [ -f "$f" ]; then
-              grep -nE "FAILURE: |What went wrong|Caused by: |error: |Error:|Could not (GET|HEAD|POST|resolve|find)|Unsupported class|license agreement|Execution failed for task|make: |Android NDK: |undefined reference|No such file|No rule" "$f" \
-                | head -15 \
-                | while IFS= read -r line; do
-                    echo "::error::${f}: ${line:0:500}"
-                  done
-            fi
-          done
 
       - name: Upload build logs on failure
         if: failure()
