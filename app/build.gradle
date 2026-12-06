@@ -9,6 +9,12 @@ android {
         targetSdkVersion 26
         versionCode 4
         versionName "1.3"
+
+        // AGP passes its own APP_ABI to ndk-build (defaulting to every ABI
+        // it knows, including the long-dead MIPS ones) unless constrained:
+        ndk {
+            abiFilters 'armeabi', 'armeabi-v7a', 'arm64-v8a', 'x86'
+        }
     }
 
     // Native Clay UI (C, built by ndk-build). Requires an installed NDK
